@@ -250,18 +250,10 @@ export function createApp(db, clock = () => Date.now()) {
         return [200, { ok: true, returning: true, user: { firstName: u.first_name, lastName: u.last_name } },
           { 'Set-Cookie': await sessionCookie(same.id) }];
       }
-      const DUP_NAME = new HttpError(409, 'Bu ad ve soyadla zaten bir yarışmacı kayıtlı.', 'firstName');
-      if (await db.get('SELECT id FROM users WHERE name_key = ?', [nameKey])) throw DUP_NAME;
       if (config.blockDuplicateDevice && onDevice.length) {
         throw new HttpError(409, 'Bu cihazdan (aynı IP adresi ve tarayıcı) zaten başka bir yarışmacı kayıtlı.');
       }
-      let row;
-      try {
-        row = await db.get(S.insertUser, [firstName, lastName, nameKey, ip, platform, clock()]);
-      } catch (e) {
-        if (uniqueViolation(e)) throw DUP_NAME; // aynı anda gelen iki kayıt
-        throw e;
-      }
+      const row = await db.get(S.insertUser, [firstName, lastName, nameKey, ip, platform, clock()]);
       return [201, { ok: true, user: { firstName, lastName } }, { 'Set-Cookie': await sessionCookie(row.id) }];
     },
 
