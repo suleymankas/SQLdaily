@@ -6,6 +6,7 @@ Her gün bir MS SQL Server / T-SQL genel kültür sorusu soran, çoktan seçmeli
 
 - **Kayıt:** yalnızca ad ve soyad. E-posta, şifre ve giriş ekranı yoktur.
   - Aynı IP adresi + aynı platformdan (işletim sistemi + tarayıcı, ör. `Windows · Chrome`) ikinci yarışmacı kaydolamaz (`BLOCK_DUPLICATE_DEVICE=0` ile kapatılabilir). Tarayıcı sürümü hesaba katılmaz, böylece güncellemeler cihazı "yeni" yapmaz.
+  - Aynı ad + soyadla ikinci yarışmacı kaydolamaz (büyük/küçük harf ve fazla boşluklar yok sayılır).
   - Oturum 400 günlük bir çerezde tutulur ve her ziyarette yenilenir. Tarayıcı verileri silinmedikçe kayıt ekranı tekrar görünmez.
   - Çerezini silen kullanıcı aynı cihazdan **aynı ad-soyadla** tekrar girerse kendi hesabına (puanlarıyla) geri döner.
 - **Günün sorusu:** her gün (Europe/Istanbul saatiyle 00:00'da) herkese aynı soru gelir. Soru bankası bitene kadar sorular tekrar etmez.

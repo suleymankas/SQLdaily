@@ -89,6 +89,10 @@ test('kayıt kuralları', async () => {
   r = await client('10.0.0.1', IPHONE_SAFARI)('POST', '/api/register', reg({ firstName: 'Zeynep' }));
   assert.equal(r.status, 201);
 
+  // Aynı ad-soyad başka cihazdan -> engellenir (yazım farkı önemsiz)
+  r = await client('10.0.0.7', IPHONE_SAFARI)('POST', '/api/register', reg({ firstName: 'ALİ', lastName: ' yılmaz ' }));
+  assert.equal(r.status, 409); assert.match(r.body.error, /ad ve soyad/);
+
   // Farklı IP, aynı platform -> olur
   clients.ayse = client('10.0.0.4');
   r = await clients.ayse('POST', '/api/register', reg({ firstName: 'Ayşe' }));
