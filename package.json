@@ -1,0 +1,12 @@
+{
+  "name": "sqldaily",
+  "version": "1.0.0",
+  "description": "Her gün bir MS SQL Server / T-SQL sorusu: kayıt, puanlama ve liderlik tabloları",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/server.js",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js"
+  }
+}

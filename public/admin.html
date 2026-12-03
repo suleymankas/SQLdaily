@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SQLdaily · Yönetim</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top"><div class="wrap top-inner"><a class="brand" href="/"><span class="logo">SQL</span>daily</a><span class="muted">Yönetim</span></div></header>
+  <main class="wrap">
+    <section class="card">
+      <h2>Yönetici anahtarı</h2>
+      <p class="hint">Sunucuda ADMIN_TOKEN ortam değişkenine verdiğiniz değer. Yalnızca bu tarayıcı sekmesinde tutulur.</p>
+      <div class="form"><input id="token" type="password" placeholder="ADMIN_TOKEN"><button id="loadBtn" class="btn primary">Soruları yükle</button></div>
+      <p class="error" id="err"></p>
+    </section>
+
+    <section class="card">
+      <h2>Yeni soru ekle</h2>
+      <form id="addForm" class="form">
+        <label>Soru<input name="text" required></label>
+        <label>Kod (isteğe bağlı)<textarea name="code" rows="3" style="font:14px ui-monospace,monospace;padding:10px;border-radius:9px;border:1px solid var(--border);background:var(--bg);color:var(--text)"></textarea></label>
+        <label>Seçenek A<input name="o0" required></label>
+        <label>Seçenek B<input name="o1" required></label>
+        <label>Seçenek C<input name="o2"></label>
+        <label>Seçenek D<input name="o3"></label>
+        <label>Doğru seçenek (A, B, C, D)<input name="correct" required maxlength="1"></label>
+        <label>Açıklama<input name="explanation"></label>
+        <button class="btn primary">Ekle</button>
+        <p class="hint" id="addMsg"></p>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Soru planla</h2>
+      <form id="schedForm" class="form">
+        <div class="row2"><label>Gün<input name="day" type="date" required></label><label>Soru no<input name="questionId" type="number" required></label></div>
+        <button class="btn">Planla</button>
+        <p class="hint" id="schedMsg"></p>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Soru bankası <span id="count" class="pill"></span></h2>
+      <div class="table-wrap"><table class="board"><thead><tr><th>No</th><th>Soru</th><th>Doğru</th><th>Kullanıldığı günler</th></tr></thead><tbody id="list"></tbody></table></div>
+    </section>
+  </main>
+  <script src="/admin.js"></script>
+</body>
+</html>

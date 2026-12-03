@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SQLdaily · Günün T-SQL Sorusu</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%232563eb'/><text x='16' y='22' font-size='15' font-family='monospace' text-anchor='middle' fill='white'>SQL</text></svg>">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-inner">
+      <a class="brand" href="/"><span class="logo">SQL</span>daily</a>
+      <div id="userBox" class="user-box" hidden>
+        <span id="userName"></span>
+        <button id="logoutBtn" class="link">Çıkış</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- Kayıt / Giriş -->
+    <section id="authView" class="card auth" hidden>
+      <h1>Her gün bir SQL Server sorusu</h1>
+      <p class="muted">Günün sorusunu en hızlı ve doğru yanıtlayan en çok puanı alır. Katılmak için kayıt olun.</p>
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-auth="register" role="tab">Kayıt ol</button>
+        <button class="tab" data-auth="login" role="tab">Giriş yap</button>
+      </div>
+
+      <form id="registerForm" class="form" novalidate>
+        <div class="row2">
+          <label>Ad<input name="firstName" autocomplete="given-name" required maxlength="50"></label>
+          <label>Soyad<input name="lastName" autocomplete="family-name" required maxlength="50"></label>
+        </div>
+        <label>Telefon<input name="phone" type="tel" autocomplete="tel" placeholder="05xx xxx xx xx" required></label>
+        <label>E-posta<input name="email" type="email" autocomplete="email" required></label>
+        <label>Şifre<input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
+        <p class="hint">Her e-posta, her IP adresi ve her ad-soyad-telefon kombinasyonu için yalnızca bir hesap açılabilir.</p>
+        <p class="error" id="registerError" role="alert"></p>
+        <button class="btn primary" type="submit">Kayıt ol ve başla</button>
+      </form>
+
+      <form id="loginForm" class="form" novalidate hidden>
+        <label>E-posta<input name="email" type="email" autocomplete="email" required></label>
+        <label>Şifre<input name="password" type="password" autocomplete="current-password" required></label>
+        <p class="error" id="loginError" role="alert"></p>
+        <button class="btn primary" type="submit">Giriş yap</button>
+      </form>
+    </section>
+
+    <!-- Günün sorusu -->
+    <section id="quizView" class="card" hidden>
+      <div class="card-head">
+        <h2>Günün sorusu</h2>
+        <span id="quizDay" class="pill"></span>
+      </div>
+
+      <div id="quizIntro" hidden>
+        <p>Soruyu açtığınız anda süre başlar. Doğru cevap <strong id="baseP"></strong> puan, ilk
+          <strong id="bonusW"></strong> içinde hızınıza göre <strong id="bonusP"></strong> puana kadar ek puan kazandırır.
+          Her gün yalnızca bir cevap hakkınız var.</p>
+        <button id="startBtn" class="btn primary">Soruyu göster</button>
+      </div>
+
+      <div id="quizBody" hidden>
+        <div class="timer" id="timer">00:00.0</div>
+        <p id="qText" class="q-text"></p>
+        <pre id="qCode" class="code" hidden></pre>
+        <ol id="qOptions" class="options"></ol>
+        <div id="qResult" class="result" hidden></div>
+      </div>
+      <p class="error" id="quizError" role="alert"></p>
+    </section>
+
+    <!-- Liderlik tablosu -->
+    <section id="boardView" class="card">
+      <div class="card-head">
+        <h2>Sıralama</h2>
+      </div>
+      <div class="tabs scroll" id="periodTabs" role="tablist">
+        <button class="tab active" data-period="day">Günlük</button>
+        <button class="tab" data-period="week">Haftalık</button>
+        <button class="tab" data-period="month">Aylık</button>
+        <button class="tab" data-period="year">Yıllık</button>
+        <button class="tab" data-period="all">Tüm zamanlar</button>
+      </div>
+      <div class="period-nav">
+        <button id="prevPeriod" class="btn small" aria-label="Önceki dönem">‹</button>
+        <div><span id="periodLabel"></span> <span id="periodState" class="pill subtle"></span></div>
+        <button id="nextPeriod" class="btn small" aria-label="Sonraki dönem">›</button>
+      </div>
+      <div id="myRank" class="my-rank" hidden></div>
+      <div class="table-wrap">
+        <table class="board">
+          <thead><tr><th>#</th><th>Yarışmacı</th><th class="num">Puan</th><th class="num">Doğru</th><th class="num hide-sm">Ort. süre</th></tr></thead>
+          <tbody id="boardBody"></tbody>
+        </table>
+      </div>
+      <p id="boardEmpty" class="muted center" hidden>Bu dönemde henüz yanıt yok.</p>
+    </section>
+  </main>
+
+  <footer class="wrap foot muted">Diğer yarışmacıların isimleri gizlilik için maskelenir.</footer>
+  <script src="/app.js"></script>
+</body>
+</html>
