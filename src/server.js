@@ -16,13 +16,14 @@ export const config = {
   dbFile: env('DB_FILE', path.join(__dirname, '..', 'data', 'sqldaily.db')),
   timeZone: env('QUIZ_TZ', 'Europe/Istanbul'),
   trustProxy: env('TRUST_PROXY', '0') === '1',
-  blockDuplicateIp: env('BLOCK_DUPLICATE_IP', '1') === '1',
+  // Aynı IP + platformdan (işletim sistemi + tarayıcı) ikinci yarışmacıyı engelle
+  blockDuplicateDevice: env('BLOCK_DUPLICATE_DEVICE', '1') === '1',
   secureCookies: env('SECURE_COOKIES', '0') === '1',
   adminToken: env('ADMIN_TOKEN', ''),
   basePoints: Number(env('BASE_POINTS', 100)),
   maxSpeedBonus: Number(env('MAX_SPEED_BONUS', 100)),
   bonusWindowSec: Number(env('BONUS_WINDOW_SEC', 300)),
-  sessionDays: 30,
+  sessionDays: 400, // tarayıcıların izin verdiği en uzun çerez ömrü; her ziyarette yenilenir
 };
 
 // ---------- yardımcılar ----------
@@ -76,27 +77,29 @@ export function clientIp(req) {
 
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
-function hashPassword(pw) {
-  const salt = crypto.randomBytes(16);
-  const hash = crypto.scryptSync(pw, salt, 64);
-  return `scrypt$${salt.toString('hex')}$${hash.toString('hex')}`;
-}
-function verifyPassword(pw, stored) {
-  const [, saltHex, hashHex] = stored.split('$');
-  const hash = crypto.scryptSync(pw, Buffer.from(saltHex, 'hex'), 64);
-  return crypto.timingSafeEqual(hash, Buffer.from(hashHex, 'hex'));
-}
-
-// Ad / soyad / telefon normalizasyonu (aynı kişiyi yakalamak için)
 const normName = (s) => String(s || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('tr-TR');
-export function normPhone(s) {
-  let d = String(s || '').replace(/\D/g, '');
-  if (d.startsWith('0090')) d = d.slice(4);
-  else if (d.startsWith('90') && d.length === 12) d = d.slice(2);
-  else if (d.startsWith('0') && d.length === 11) d = d.slice(1);
-  return d;
+
+// User-Agent'tan "işletim sistemi · tarayıcı" çıkarır. Tarayıcı sürümü bilerek alınmaz,
+// yoksa her tarayıcı güncellemesinde aynı cihaz "yeni platform" sayılırdı.
+export function platformOf(ua) {
+  ua = String(ua || '');
+  const os =
+    /iPhone|iPad|iPod/.test(ua) ? 'iOS' :
+    /Android/.test(ua) ? 'Android' :
+    /CrOS/.test(ua) ? 'ChromeOS' :
+    /Windows/.test(ua) ? 'Windows' :
+    /Mac OS X|Macintosh/.test(ua) ? 'macOS' :
+    /Linux/.test(ua) ? 'Linux' : 'Diğer';
+  const browser =
+    /Edg(e|A|iOS)?\//.test(ua) ? 'Edge' :
+    /OPR\/|Opera/.test(ua) ? 'Opera' :
+    /SamsungBrowser/.test(ua) ? 'Samsung Internet' :
+    /YaBrowser/.test(ua) ? 'Yandex' :
+    /Firefox\/|FxiOS/.test(ua) ? 'Firefox' :
+    /Chrome\/|CriOS/.test(ua) ? 'Chrome' :
+    /Safari\//.test(ua) ? 'Safari' : 'Diğer';
+  return `${os} · ${browser}`;
 }
-const normEmail = (s) => String(s || '').trim().toLowerCase();
 
 // "Süleyman Kaş" -> "S******* K**"
 export function maskName(first, last) {
@@ -120,13 +123,12 @@ export function createApp(db, clock = () => Date.now()) {
   const today = () => dayKey(clock(), config.timeZone);
 
   const S = {
-    userByEmail: 'SELECT * FROM users WHERE email = ?',
-    userByIdentity: 'SELECT id FROM users WHERE identity_key = ?',
-    userByIp: 'SELECT id FROM users WHERE reg_ip = ? LIMIT 1',
-    insertUser: `INSERT INTO users (first_name, last_name, phone, email, password_hash, identity_key, reg_ip, created_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+    usersOnDevice: 'SELECT id, name_key FROM users WHERE reg_ip = ? AND reg_platform = ? ORDER BY id',
+    insertUser: `INSERT INTO users (first_name, last_name, name_key, reg_ip, reg_platform, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?) RETURNING id`,
+    touchSession: 'UPDATE sessions SET expires_at = ? WHERE token_hash = ?',
     insertSession: 'INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)',
-    sessionUser: `SELECT u.id, u.first_name, u.last_name, u.email FROM sessions s JOIN users u ON u.id = s.user_id
+    sessionUser: `SELECT u.id, u.first_name, u.last_name FROM sessions s JOIN users u ON u.id = s.user_id
                   WHERE s.token_hash = ? AND s.expires_at > ?`,
     deleteSession: 'DELETE FROM sessions WHERE token_hash = ?',
     purgeSessions: 'DELETE FROM sessions WHERE expires_at < ?',
@@ -191,8 +193,10 @@ export function createApp(db, clock = () => Date.now()) {
     const token = crypto.randomBytes(32).toString('base64url');
     const maxAge = config.sessionDays * 86400;
     await db.run(S.insertSession, [sha256(token), userId, clock() + maxAge * 1000]);
-    return `sid=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${maxAge}${config.secureCookies ? '; Secure' : ''}`;
+    return cookieFor(token, maxAge);
   }
+  const cookieFor = (token, maxAge) =>
+    `sid=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${maxAge}${config.secureCookies ? '; Secure' : ''}`;
 
   function computePoints(correct, elapsedMs) {
     if (!correct) return 0;
@@ -223,12 +227,6 @@ export function createApp(db, clock = () => Date.now()) {
 
   // Benzersizlik ihlali (SQLite ve Postgres)
   const uniqueViolation = (e) => e && (e.code === '23505' || /UNIQUE constraint failed/.test(String(e.message)));
-  const violatedField = (e) => {
-    const s = `${e.constraint || ''} ${e.message || ''}`;
-    if (/email/.test(s)) return 'email';
-    if (/identity_key/.test(s)) return 'phone';
-    return null;
-  };
 
   // ---------- rotalar ----------
   const routes = {
@@ -238,56 +236,35 @@ export function createApp(db, clock = () => Date.now()) {
       const b = await readJson(req);
       const firstName = String(b.firstName || '').trim().replace(/\s+/g, ' ');
       const lastName = String(b.lastName || '').trim().replace(/\s+/g, ' ');
-      const phone = normPhone(b.phone);
-      const email = normEmail(b.email);
-      const password = String(b.password || '');
-
       if (firstName.length < 2 || firstName.length > 50) throw new HttpError(400, 'Adınızı girin.', 'firstName');
       if (lastName.length < 2 || lastName.length > 50) throw new HttpError(400, 'Soyadınızı girin.', 'lastName');
-      if (phone.length < 10 || phone.length > 15) throw new HttpError(400, 'Geçerli bir telefon numarası girin.', 'phone');
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 254) throw new HttpError(400, 'Geçerli bir e-posta adresi girin.', 'email');
-      if (password.length < 8 || password.length > 200) throw new HttpError(400, 'Şifre en az 8 karakter olmalı.', 'password');
 
-      const identityKey = `${normName(firstName)}|${normName(lastName)}|${phone}`;
-      const DUP_EMAIL = new HttpError(409, 'Bu e-posta adresiyle zaten bir hesap var.', 'email');
-      const DUP_ID = new HttpError(409, 'Bu ad, soyad ve telefon numarasıyla zaten bir hesap var.', 'phone');
+      const platform = platformOf(req.headers['user-agent']);
+      const nameKey = `${normName(firstName)} ${normName(lastName)}`;
+      const onDevice = await db.all(S.usersOnDevice, [ip, platform]);
 
-      if (await db.get(S.userByEmail, [email])) throw DUP_EMAIL;
-      if (await db.get(S.userByIdentity, [identityKey])) throw DUP_ID;
-      if (config.blockDuplicateIp && await db.get(S.userByIp, [ip])) throw new HttpError(409, 'Bu IP adresinden zaten bir hesap oluşturulmuş.');
-
-      let userId;
-      try {
-        const row = await db.get(S.insertUser, [firstName, lastName, phone, email, hashPassword(password), identityKey, ip, clock()]);
-        userId = row.id;
-      } catch (e) {
-        // Aynı anda gelen iki kayıt: veritabanındaki UNIQUE kısıtı yakalar
-        if (uniqueViolation(e)) throw violatedField(e) === 'phone' ? DUP_ID : DUP_EMAIL;
-        throw e;
+      // Çerezini silen kullanıcı aynı cihazdan aynı adla gelirse kendi hesabına geri döner
+      const same = onDevice.find((u) => u.name_key === nameKey);
+      if (same) {
+        const u = await db.get('SELECT first_name, last_name FROM users WHERE id = ?', [same.id]);
+        return [200, { ok: true, returning: true, user: { firstName: u.first_name, lastName: u.last_name } },
+          { 'Set-Cookie': await sessionCookie(same.id) }];
       }
-      return [201, { ok: true, user: { firstName, lastName, email } }, { 'Set-Cookie': await sessionCookie(userId) }];
-    },
-
-    'POST /api/login': async (req) => {
-      rateLimit('login:' + clientIp(req), 20, 15 * 60_000);
-      const b = await readJson(req);
-      const user = await db.get(S.userByEmail, [normEmail(b.email)]);
-      if (!user || !verifyPassword(String(b.password || ''), user.password_hash)) {
-        throw new HttpError(401, 'E-posta veya şifre hatalı.');
+      if (config.blockDuplicateDevice && onDevice.length) {
+        throw new HttpError(409, 'Bu cihazdan (aynı IP adresi ve tarayıcı) zaten başka bir yarışmacı kayıtlı.');
       }
-      return [200, { ok: true, user: { firstName: user.first_name, lastName: user.last_name, email: user.email } },
-        { 'Set-Cookie': await sessionCookie(user.id) }];
-    },
-
-    'POST /api/logout': async (req) => {
-      const token = parseCookies(req).sid;
-      if (token) await db.run(S.deleteSession, [sha256(token)]);
-      return [200, { ok: true }, { 'Set-Cookie': `sid=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0${config.secureCookies ? '; Secure' : ''}` }];
+      const row = await db.get(S.insertUser, [firstName, lastName, nameKey, ip, platform, clock()]);
+      return [201, { ok: true, user: { firstName, lastName } }, { 'Set-Cookie': await sessionCookie(row.id) }];
     },
 
     'GET /api/me': async (req) => {
       const u = await currentUser(req);
-      return [200, { user: u ? { firstName: u.first_name, lastName: u.last_name, email: u.email } : null }];
+      if (!u) return [200, { user: null }];
+      // Kayan oturum: her ziyarette çerez ve oturum süresi baştan başlar
+      const token = parseCookies(req).sid;
+      const maxAge = config.sessionDays * 86400;
+      await db.run(S.touchSession, [clock() + maxAge * 1000, sha256(token)]);
+      return [200, { user: { firstName: u.first_name, lastName: u.last_name } }, { 'Set-Cookie': cookieFor(token, maxAge) }];
     },
 
     'GET /api/today': async (req) => {

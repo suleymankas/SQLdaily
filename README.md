@@ -4,10 +4,10 @@ Her gün bir MS SQL Server / T-SQL genel kültür sorusu soran, çoktan seçmeli
 
 ## Özellikler
 
-- **Kayıt:** ad, soyad, telefon, e-posta ve şifre ile.
-  - Aynı e-posta ile ikinci hesap açılamaz.
-  - Aynı IP adresinden ikinci hesap açılamaz (`BLOCK_DUPLICATE_IP=0` ile kapatılabilir).
-  - Aynı ad + soyad + telefon numarasıyla ikinci hesap açılamaz (büyük/küçük harf, boşluk, `+90`/`0` farkları yok sayılır).
+- **Kayıt:** yalnızca ad ve soyad. E-posta, şifre ve giriş ekranı yoktur.
+  - Aynı IP adresi + aynı platformdan (işletim sistemi + tarayıcı, ör. `Windows · Chrome`) ikinci yarışmacı kaydolamaz (`BLOCK_DUPLICATE_DEVICE=0` ile kapatılabilir). Tarayıcı sürümü hesaba katılmaz, böylece güncellemeler cihazı "yeni" yapmaz.
+  - Oturum 400 günlük bir çerezde tutulur ve her ziyarette yenilenir. Tarayıcı verileri silinmedikçe kayıt ekranı tekrar görünmez.
+  - Çerezini silen kullanıcı aynı cihazdan **aynı ad-soyadla** tekrar girerse kendi hesabına (puanlarıyla) geri döner.
 - **Günün sorusu:** her gün (Europe/Istanbul saatiyle 00:00'da) herkese aynı soru gelir. Soru bankası bitene kadar sorular tekrar etmez.
 - **Süre ölçümü sunucuda yapılır:** "Soruyu göster" düğmesine basıldığı an kaydedilir, cevap anına kadar geçen süre hesaplanır. Sayfayı yenilemek süreyi sıfırlamaz. Her gün tek cevap hakkı vardır.
 - **Puan:** doğru cevap 100 puan + hız bonusu (ilk 5 dakika içinde 100'den 0'a doğrusal azalır). Yanlış cevap 0 puan.
@@ -58,7 +58,7 @@ Render'ın ücretsiz planında dosya sistemi geçicidir: servis uyuduğunda, yen
 | `DB_FILE` | `data/sqldaily.db` | `DATABASE_URL` yoksa kullanılan SQLite dosyası |
 | `QUIZ_TZ` | `Europe/Istanbul` | Günün başladığı saat dilimi |
 | `ADMIN_TOKEN` | (boş) | `/admin` sayfası için anahtar; boşsa yönetim kapalıdır |
-| `BLOCK_DUPLICATE_IP` | `1` | Aynı IP'den ikinci kaydı engelle |
+| `BLOCK_DUPLICATE_DEVICE` | `1` | Aynı IP + platformdan ikinci kaydı engelle |
 | `TRUST_PROXY` | `0` | Nginx, Cloudflare, Render gibi bir ters vekil arkasındaysanız `1` yapın; gerçek IP `X-Forwarded-For` başlığından alınır |
 | `SECURE_COOKIES` | `0` | HTTPS üzerinden yayındaysanız `1` yapın |
 | `BASE_POINTS` | `100` | Doğru cevap puanı |
@@ -67,9 +67,9 @@ Render'ın ücretsiz planında dosya sistemi geçicidir: servis uyuduğunda, yen
 
 > **Önemli:** Bir vekil arkasında `TRUST_PROXY=1` yapılmazsa tüm kullanıcılar vekilin IP'siyle görünür ve ilk kayıttan sonra kimse kayıt olamaz. Vekil yokken `TRUST_PROXY=1` yapılırsa da IP başlığı taklit edilebilir.
 
-## IP engeli hakkında
+## Cihaz engeli hakkında
 
-Aynı ev, ofis, okul ya da mobil operatör ağındaki (CGNAT) kişiler genellikle aynı genel IP adresini paylaşır. Bu yüzden IP engeli, gerçek farklı kişilerin kayıt olmasını da engelleyebilir. Öte yandan VPN veya mobil veri ile kolayca aşılabilir. Bu yüzden ayar olarak bırakıldı; gerekirse `BLOCK_DUPLICATE_IP=0` ile kapatılabilir. Kural yalnızca **kayıt** anında uygulanır; giriş her IP'den yapılabilir.
+Aynı ev, ofis veya okul ağındaki kişiler genellikle aynı genel IP adresini paylaşır. Bu kişiler farklı işletim sistemi ya da tarayıcı kullanıyorsa kaydolabilir. Aynı ağda aynı tarayıcıyı kullanan iki kişi ise (ör. ofiste iki Windows · Chrome) kaydolamaz. Öte yandan başka bir tarayıcı, VPN veya mobil veri ile kural aşılabilir. Şifre olmadığı için aynı cihazdan birinin adını yazan kişi o hesaba girebilir; bu, girişsiz bir tasarımın bilinen ödünüdür.
 
 ## Proje yapısı
 
@@ -84,5 +84,5 @@ test/             node:test ile testler
 
 ## Olası geliştirmeler
 
-- E-posta doğrulama bağlantısı (gerçek bir e-posta adresini kanıtlamak için) ve şifre sıfırlama.
+- Hesabı başka cihaza taşımak için tek kullanımlık kurtarma kodu.
 - Telefon numarasını SMS ile doğrulama.

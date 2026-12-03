@@ -2,7 +2,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { openDb } from '../src/db.js';
-import { createApp, config, maskName, normPhone } from '../src/server.js';
+import { createApp, config, maskName, platformOf } from '../src/server.js';
 import { periodRange } from '../src/periods.js';
 
 config.trustProxy = true; // testte IP'yi X-Forwarded-For ile veriyoruz
@@ -27,12 +27,15 @@ before(async () => {
 });
 after(async () => { server.close(); await db.close(); });
 
-function client(ip) {
+const WIN_CHROME = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const IPHONE_SAFARI = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+
+function client(ip, ua = WIN_CHROME) {
   let cookie = '';
   return async (method, path, body) => {
     const res = await fetch(base + path, {
       method,
-      headers: { 'X-Forwarded-For': ip, ...(cookie && { Cookie: cookie }), ...(body && { 'Content-Type': 'application/json' }) },
+      headers: { 'X-Forwarded-For': ip, 'User-Agent': ua, ...(cookie && { Cookie: cookie }), ...(body && { 'Content-Type': 'application/json' }) },
       body: body ? JSON.stringify(body) : undefined,
     });
     const sc = res.headers.get('set-cookie');
@@ -41,12 +44,14 @@ function client(ip) {
   };
 }
 
-const reg = (o = {}) => ({ firstName: 'Ali', lastName: 'Yılmaz', phone: '0532 111 22 33', email: 'ali@example.com', password: 'sifre1234', ...o });
+const reg = (o = {}) => ({ firstName: 'Ali', lastName: 'Yılmaz', ...o });
 
 test('yardımcılar', () => {
   assert.equal(maskName('Süleyman', 'Kaş'), 'S****** K**');
-  assert.equal(normPhone('+90 (532) 111 22 33'), '5321112233');
-  assert.equal(normPhone('0532 111 22 33'), '5321112233');
+  assert.equal(platformOf(WIN_CHROME), 'Windows · Chrome');
+  assert.equal(platformOf(IPHONE_SAFARI), 'iOS · Safari');
+  assert.equal(platformOf(WIN_CHROME.replace('131.0.0.0', '132.0.0.0')), 'Windows · Chrome', 'sürüm değişince aynı platform');
+  assert.equal(platformOf(WIN_CHROME + ' Edg/131.0.0.0'), 'Windows · Edge');
   const w = periodRange('week', '2026-12-03');
   assert.deepEqual([w.from, w.to], ['2026-11-30', '2026-12-06']);
   const m = periodRange('month', '2026-03-15', 1);
@@ -59,32 +64,43 @@ test('soru bankasının tamamı yüklenir', async () => {
   assert.equal(Number(n), QUESTIONS.length);
 });
 
+const clients = {};
 test('kayıt kuralları', async () => {
-  const a = client('10.0.0.1');
-  assert.equal((await a('POST', '/api/register', reg())).status, 201);
-
-  // aynı e-posta (büyük harf farkıyla)
-  let r = await client('10.0.0.2')('POST', '/api/register', reg({ email: 'ALI@example.com', phone: '5550000000' }));
-  assert.equal(r.status, 409); assert.equal(r.body.field, 'email');
-
-  // aynı ad + soyad + telefon (farklı yazımla)
-  r = await client('10.0.0.3')('POST', '/api/register', reg({ firstName: ' ali ', lastName: 'YILMAZ', phone: '+90 532 111 2233', email: 'x@example.com' }));
-  assert.equal(r.status, 409); assert.equal(r.body.field, 'phone');
-
-  // aynı IP
-  r = await client('10.0.0.1')('POST', '/api/register', reg({ firstName: 'Veli', email: 'veli@example.com', phone: '5551112233' }));
-  assert.equal(r.status, 409); assert.match(r.body.error, /IP/);
-
-  // farklı kişi, farklı IP -> olur
-  r = await client('10.0.0.4')('POST', '/api/register', reg({ firstName: 'Ayşe', email: 'ayse@example.com', phone: '5321112233' }));
+  const ali = clients.ali = client('10.0.0.1');
+  let r = await ali('POST', '/api/register', reg());
   assert.equal(r.status, 201);
+
+  // Kalıcı oturum: kayıttan sonra /api/me kullanıcıyı tanır ve çerezi yeniler
+  r = await ali('GET', '/api/me');
+  assert.equal(r.body.user.firstName, 'Ali');
+
+  // Aynı IP + aynı platform, farklı kişi -> engellenir
+  r = await client('10.0.0.1')('POST', '/api/register', reg({ firstName: 'Veli' }));
+  assert.equal(r.status, 409); assert.match(r.body.error, /cihaz/);
+
+  // Çerezini silen Ali aynı cihazdan aynı adla gelirse kendi hesabına döner
+  const aliAgain = client('10.0.0.1');
+  r = await aliAgain('POST', '/api/register', reg({ firstName: ' ali ', lastName: 'YILMAZ' }));
+  assert.equal(r.status, 200); assert.equal(r.body.returning, true);
+  const { n } = await db.get('SELECT COUNT(*) AS n FROM users');
+  assert.equal(Number(n), 1);
+
+  // Aynı IP, farklı platform -> olur
+  r = await client('10.0.0.1', IPHONE_SAFARI)('POST', '/api/register', reg({ firstName: 'Zeynep' }));
+  assert.equal(r.status, 201);
+
+  // Farklı IP, aynı platform -> olur
+  clients.ayse = client('10.0.0.4');
+  r = await clients.ayse('POST', '/api/register', reg({ firstName: 'Ayşe' }));
+  assert.equal(r.status, 201);
+
+  // Eksik ad
+  r = await client('10.0.0.9')('POST', '/api/register', { firstName: 'A', lastName: '' });
+  assert.equal(r.status, 400);
 });
 
 test('günün sorusu, puanlama ve sıralama', async () => {
-  const ali = client('10.0.0.1');
-  await ali('POST', '/api/login', { email: 'ali@example.com', password: 'sifre1234' });
-  const ayse = client('10.0.0.4');
-  await ayse('POST', '/api/login', { email: 'ayse@example.com', password: 'sifre1234' });
+  const { ali, ayse } = clients;
 
   assert.equal((await ali('GET', '/api/today')).body.status, 'not_started');
   const s1 = await ali('POST', '/api/today/start', {});

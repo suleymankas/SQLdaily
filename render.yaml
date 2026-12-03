@@ -19,6 +19,6 @@ services:
         value: "1"
       - key: SECURE_COOKIES
         value: "1"
-      # Deneme için kapalı: aynı Wi-Fi'daki arkadaşlar da kayıt olabilsin.
-      - key: BLOCK_DUPLICATE_IP
-        value: "0"
+      # Aynı IP + platformdan (işletim sistemi + tarayıcı) ikinci yarışmacıyı engelle
+      - key: BLOCK_DUPLICATE_DEVICE
+        value: "1"
