@@ -1,0 +1,20 @@
+# Render kurulum ayarları (ücretsiz deneme planı).
+# Not: ücretsiz planda disk kalıcı değildir; her yeniden başlatmada
+# veritabanı (hesaplar, puanlar) sıfırlanır.
+services:
+  - type: web
+    name: sqldaily
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /
+    envVars:
+      - key: ADMIN_TOKEN
+        generateValue: true
+      - key: TRUST_PROXY
+        value: "1"
+      - key: SECURE_COOKIES
+        value: "1"
+      # Deneme için kapalı: aynı Wi-Fi'daki arkadaşlar da kayıt olabilsin.
+      - key: BLOCK_DUPLICATE_IP
+        value: "0"

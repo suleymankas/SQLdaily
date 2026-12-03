@@ -2,6 +2,7 @@
   --bg: #f4f6fb; --card: #ffffff; --text: #111827; --muted: #6b7280; --border: #e5e7eb;
   --primary: #2563eb; --primary-ink: #ffffff; --ok: #15803d; --ok-bg: #dcfce7; --bad: #b91c1c; --bad-bg: #fee2e2;
   --me-bg: #eff6ff; --code-bg: #0f172a; --code-ink: #e2e8f0; --gold: #ca8a04;
+  --sql-red: #cc2927;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -9,6 +10,7 @@
     --bg: #0b1020; --card: #121a2e; --text: #e5e7eb; --muted: #94a3b8; --border: #243049;
     --primary: #3b82f6; --ok: #4ade80; --ok-bg: #14532d55; --bad: #f87171; --bad-bg: #7f1d1d55;
     --me-bg: #1e3a8a55; --code-bg: #020617; --gold: #facc15;
+    --sql-red: #f05a55;
   }
 }
 * { box-sizing: border-box; }
@@ -17,7 +19,9 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 syst
 .top { background: var(--card); border-bottom: 1px solid var(--border); }
 .top-inner { display: flex; align-items: center; justify-content: space-between; height: 56px; }
 .brand { font-weight: 700; font-size: 20px; color: var(--text); text-decoration: none; display: flex; align-items: center; gap: 6px; }
-.logo { background: var(--primary); color: #fff; font: 700 13px/1 ui-monospace, monospace; padding: 6px 7px; border-radius: 7px; }
+.logo { color: var(--sql-red); font-family: "Segoe UI", "Segoe UI Web (West European)", -apple-system, "Helvetica Neue", Arial, sans-serif; font-weight: 600; letter-spacing: -0.01em; }
+.logo-icon { width: 22px; height: 22px; fill: none; stroke: var(--sql-red); stroke-width: 2.2; stroke-linecap: round; flex: none; }
+.brand-daily { margin-left: -6px; font-weight: 400; }
 .user-box { display: flex; gap: 12px; align-items: center; font-size: 14px; }
 main { padding-top: 20px; display: grid; gap: 16px; }
 main > * { min-width: 0; }
