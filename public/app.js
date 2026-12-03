@@ -40,36 +40,22 @@
     loadBoard();
   }
 
-  document.querySelectorAll('[data-auth]').forEach((b) => b.addEventListener('click', () => {
-    document.querySelectorAll('[data-auth]').forEach((x) => x.classList.toggle('active', x === b));
-    $('registerForm').hidden = b.dataset.auth !== 'register';
-    $('loginForm').hidden = b.dataset.auth !== 'login';
-  }));
-
-  function bindForm(form, errEl, url) {
-    form.addEventListener('submit', async (ev) => {
-      ev.preventDefault();
-      errEl.textContent = '';
-      form.querySelectorAll('input').forEach((i) => i.classList.remove('invalid'));
-      const btn = form.querySelector('button[type=submit]');
-      btn.disabled = true;
-      try {
-        const data = await api('POST', url, Object.fromEntries(new FormData(form)));
-        form.reset();
-        setUser(data.user);
-      } catch (e) {
-        errEl.textContent = e.message;
-        if (e.field && form.elements[e.field]) { form.elements[e.field].classList.add('invalid'); form.elements[e.field].focus(); }
-      } finally { btn.disabled = false; }
-    });
-  }
-  bindForm($('registerForm'), $('registerError'), '/api/register');
-  bindForm($('loginForm'), $('loginError'), '/api/login');
-
-  $('logoutBtn').addEventListener('click', async () => {
-    await api('POST', '/api/logout', {}).catch(() => {});
-    stopTimer();
-    setUser(null);
+  $('registerForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const form = ev.target;
+    const errEl = $('registerError');
+    errEl.textContent = '';
+    form.querySelectorAll('input').forEach((i) => i.classList.remove('invalid'));
+    const btn = form.querySelector('button[type=submit]');
+    btn.disabled = true;
+    try {
+      const data = await api('POST', '/api/register', Object.fromEntries(new FormData(form)));
+      form.reset();
+      setUser(data.user);
+    } catch (e) {
+      errEl.textContent = e.message;
+      if (e.field && form.elements[e.field]) { form.elements[e.field].classList.add('invalid'); form.elements[e.field].focus(); }
+    } finally { btn.disabled = false; }
   });
 
   // ---------- günün sorusu ----------

@@ -13,7 +13,6 @@
       <a class="brand" href="/"><svg class="logo-icon" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/></svg><span class="logo">SQL</span><span class="brand-daily">daily</span></a>
       <div id="userBox" class="user-box" hidden>
         <span id="userName"></span>
-        <button id="logoutBtn" class="link">Çıkış</button>
       </div>
     </div>
   </header>
@@ -22,30 +21,15 @@
     <!-- Kayıt / Giriş -->
     <section id="authView" class="card auth" hidden>
       <h1>Her gün bir SQL Server sorusu</h1>
-      <p class="muted">Günün sorusunu en hızlı ve doğru yanıtlayan en çok puanı alır. Katılmak için kayıt olun.</p>
-      <div class="tabs" role="tablist">
-        <button class="tab active" data-auth="register" role="tab">Kayıt ol</button>
-        <button class="tab" data-auth="login" role="tab">Giriş yap</button>
-      </div>
-
+      <p class="muted">Günün sorusunu en hızlı ve doğru yanıtlayan en çok puanı alır. Katılmak için adınızı ve soyadınızı girin.</p>
       <form id="registerForm" class="form" novalidate>
         <div class="row2">
           <label>Ad<input name="firstName" autocomplete="given-name" required maxlength="50"></label>
           <label>Soyad<input name="lastName" autocomplete="family-name" required maxlength="50"></label>
         </div>
-        <label>Telefon<input name="phone" type="tel" autocomplete="tel" placeholder="05xx xxx xx xx" required></label>
-        <label>E-posta<input name="email" type="email" autocomplete="email" required></label>
-        <label>Şifre<input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
-        <p class="hint">Her e-posta, her IP adresi ve her ad-soyad-telefon kombinasyonu için yalnızca bir hesap açılabilir.</p>
+        <p class="hint">Bu cihaz ve tarayıcıdan yalnızca bir yarışmacı katılabilir. Bir kez kaydolduktan sonra tarayıcı verilerini silmediğiniz sürece bu ekranı tekrar görmezsiniz.</p>
         <p class="error" id="registerError" role="alert"></p>
-        <button class="btn primary" type="submit">Kayıt ol ve başla</button>
-      </form>
-
-      <form id="loginForm" class="form" novalidate hidden>
-        <label>E-posta<input name="email" type="email" autocomplete="email" required></label>
-        <label>Şifre<input name="password" type="password" autocomplete="current-password" required></label>
-        <p class="error" id="loginError" role="alert"></p>
-        <button class="btn primary" type="submit">Giriş yap</button>
+        <button class="btn primary" type="submit">Başla</button>
       </form>
     </section>
 

@@ -1,6 +1,8 @@
-# Render kurulum ayarları (ücretsiz deneme planı).
-# Not: ücretsiz planda disk kalıcı değildir; her yeniden başlatmada
-# veritabanı (hesaplar, puanlar) sıfırlanır.
+# Render kurulum ayarları (ücretsiz plan).
+# Ücretsiz planda disk kalıcı değildir. Bu yüzden veriler harici bir
+# PostgreSQL veritabanında (ör. Neon) tutulur: DATABASE_URL'i Render
+# panelinden girin. DATABASE_URL boş kalırsa uygulama geçici SQLite
+# dosyası kullanır ve her yeniden başlatmada veriler silinir.
 services:
   - type: web
     name: sqldaily
@@ -9,12 +11,14 @@ services:
     region: frankfurt
     healthCheckPath: /
     envVars:
+      - key: DATABASE_URL
+        sync: false   # Neon bağlantı adresi; Render panelinde elle girilir
       - key: ADMIN_TOKEN
         generateValue: true
       - key: TRUST_PROXY
         value: "1"
       - key: SECURE_COOKIES
         value: "1"
-      # Deneme için kapalı: aynı Wi-Fi'daki arkadaşlar da kayıt olabilsin.
-      - key: BLOCK_DUPLICATE_IP
-        value: "0"
+      # Aynı IP + platformdan (işletim sistemi + tarayıcı) ikinci yarışmacıyı engelle
+      - key: BLOCK_DUPLICATE_DEVICE
+        value: "1"

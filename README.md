@@ -4,10 +4,10 @@ Her gün bir MS SQL Server / T-SQL genel kültür sorusu soran, çoktan seçmeli
 
 ## Özellikler
 
-- **Kayıt:** ad, soyad, telefon, e-posta ve şifre ile.
-  - Aynı e-posta ile ikinci hesap açılamaz.
-  - Aynı IP adresinden ikinci hesap açılamaz (`BLOCK_DUPLICATE_IP=0` ile kapatılabilir).
-  - Aynı ad + soyad + telefon numarasıyla ikinci hesap açılamaz (büyük/küçük harf, boşluk, `+90`/`0` farkları yok sayılır).
+- **Kayıt:** yalnızca ad ve soyad. E-posta, şifre ve giriş ekranı yoktur.
+  - Aynı IP adresi + aynı platformdan (işletim sistemi + tarayıcı, ör. `Windows · Chrome`) ikinci yarışmacı kaydolamaz (`BLOCK_DUPLICATE_DEVICE=0` ile kapatılabilir). Tarayıcı sürümü hesaba katılmaz, böylece güncellemeler cihazı "yeni" yapmaz.
+  - Oturum 400 günlük bir çerezde tutulur ve her ziyarette yenilenir. Tarayıcı verileri silinmedikçe kayıt ekranı tekrar görünmez.
+  - Çerezini silen kullanıcı aynı cihazdan **aynı ad-soyadla** tekrar girerse kendi hesabına (puanlarıyla) geri döner.
 - **Günün sorusu:** her gün (Europe/Istanbul saatiyle 00:00'da) herkese aynı soru gelir. Soru bankası bitene kadar sorular tekrar etmez.
 - **Süre ölçümü sunucuda yapılır:** "Soruyu göster" düğmesine basıldığı an kaydedilir, cevap anına kadar geçen süre hesaplanır. Sayfayı yenilemek süreyi sıfırlamaz. Her gün tek cevap hakkı vardır.
 - **Puan:** doğru cevap 100 puan + hız bonusu (ilk 5 dakika içinde 100'den 0'a doğrusal azalır). Yanlış cevap 0 puan.
@@ -19,11 +19,16 @@ Her gün bir MS SQL Server / T-SQL genel kültür sorusu soran, çoktan seçmeli
 
 ## Çalıştırma
 
-Node.js 22.13 veya üzeri gerekir. Harici paket yoktur (veritabanı olarak Node'un yerleşik SQLite modülü kullanılır).
+Node.js 22.13 veya üzeri gerekir.
+
+- `DATABASE_URL` tanımlıysa veriler **PostgreSQL**'de tutulur (ör. Neon). Yayın ortamında bu önerilir.
+- Tanımlı değilse Node'un yerleşik SQLite modülüyle yerel bir dosya kullanılır (geliştirme için pratik).
 
 ```bash
+npm install
 npm start            # http://localhost:3000
-npm test             # testler
+npm test             # testler (SQLite)
+TEST_DATABASE_URL=postgres://... npm test   # testler (PostgreSQL; tabloları siler!)
 ```
 
 Docker ile:
@@ -33,15 +38,27 @@ docker build -t sqldaily .
 docker run -d -p 3000:3000 -v sqldaily-data:/data -e ADMIN_TOKEN=uzun-gizli-bir-deger sqldaily
 ```
 
+## Render (ücretsiz plan) + Neon
+
+Render'ın ücretsiz planında dosya sistemi geçicidir: servis uyuduğunda, yeniden başladığında veya yeni sürüm yüklendiğinde yerel SQLite dosyası silinir. Bu yüzden verileri Neon'da tutun:
+
+1. https://neon.com adresinde ücretsiz bir proje açın (bölge olarak Frankfurt seçilebilir).
+2. Proje panelindeki **Connect** düğmesinden bağlantı adresini kopyalayın (`postgresql://...neon.tech/neondb?sslmode=require`).
+3. Render'da servisin **Environment** sekmesine `DATABASE_URL` adıyla bu adresi ekleyin ve kaydedin. Render servisi yeniden başlatır.
+4. Render loglarında `veritabanı: PostgreSQL` yazısını görmelisiniz. Tablolar ve soru bankası ilk açılışta otomatik oluşturulur.
+
+Ücretsiz Render servisi 15 dakika istek almazsa uyur ve ilk istekte yaklaşık 1 dakikada uyanır. Günün sorusu her istekte o anki saate göre seçildiği için 00:00 geçişi bundan etkilenmez. Süre "Soruyu göster"e basıldığında başladığından uyanma süresi puanı etkilemez.
+
 ## Ayarlar (ortam değişkenleri)
 
 | Değişken | Varsayılan | Açıklama |
 |---|---|---|
 | `PORT` | `3000` | Dinlenecek port |
-| `DB_FILE` | `data/sqldaily.db` | SQLite dosyası |
+| `DATABASE_URL` | (boş) | PostgreSQL bağlantı adresi (Neon: `postgresql://...?sslmode=require`) |
+| `DB_FILE` | `data/sqldaily.db` | `DATABASE_URL` yoksa kullanılan SQLite dosyası |
 | `QUIZ_TZ` | `Europe/Istanbul` | Günün başladığı saat dilimi |
 | `ADMIN_TOKEN` | (boş) | `/admin` sayfası için anahtar; boşsa yönetim kapalıdır |
-| `BLOCK_DUPLICATE_IP` | `1` | Aynı IP'den ikinci kaydı engelle |
+| `BLOCK_DUPLICATE_DEVICE` | `1` | Aynı IP + platformdan ikinci kaydı engelle |
 | `TRUST_PROXY` | `0` | Nginx, Cloudflare, Render gibi bir ters vekil arkasındaysanız `1` yapın; gerçek IP `X-Forwarded-For` başlığından alınır |
 | `SECURE_COOKIES` | `0` | HTTPS üzerinden yayındaysanız `1` yapın |
 | `BASE_POINTS` | `100` | Doğru cevap puanı |
@@ -50,15 +67,15 @@ docker run -d -p 3000:3000 -v sqldaily-data:/data -e ADMIN_TOKEN=uzun-gizli-bir-
 
 > **Önemli:** Bir vekil arkasında `TRUST_PROXY=1` yapılmazsa tüm kullanıcılar vekilin IP'siyle görünür ve ilk kayıttan sonra kimse kayıt olamaz. Vekil yokken `TRUST_PROXY=1` yapılırsa da IP başlığı taklit edilebilir.
 
-## IP engeli hakkında
+## Cihaz engeli hakkında
 
-Aynı ev, ofis, okul ya da mobil operatör ağındaki (CGNAT) kişiler genellikle aynı genel IP adresini paylaşır. Bu yüzden IP engeli, gerçek farklı kişilerin kayıt olmasını da engelleyebilir. Öte yandan VPN veya mobil veri ile kolayca aşılabilir. Bu yüzden ayar olarak bırakıldı; gerekirse `BLOCK_DUPLICATE_IP=0` ile kapatılabilir. Kural yalnızca **kayıt** anında uygulanır; giriş her IP'den yapılabilir.
+Aynı ev, ofis veya okul ağındaki kişiler genellikle aynı genel IP adresini paylaşır. Bu kişiler farklı işletim sistemi ya da tarayıcı kullanıyorsa kaydolabilir. Aynı ağda aynı tarayıcıyı kullanan iki kişi ise (ör. ofiste iki Windows · Chrome) kaydolamaz. Öte yandan başka bir tarayıcı, VPN veya mobil veri ile kural aşılabilir. Şifre olmadığı için aynı cihazdan birinin adını yazan kişi o hesaba girebilir; bu, girişsiz bir tasarımın bilinen ödünüdür.
 
 ## Proje yapısı
 
 ```
 src/server.js     HTTP sunucusu, API ve kurallar
-src/db.js         SQLite şeması ve soru bankasının yüklenmesi
+src/db.js         PostgreSQL / SQLite bağlantısı, şema ve soru bankasının yüklenmesi
 src/periods.js    gün / hafta / ay / yıl aralıkları
 src/questions.js  soru bankası
 public/           arayüz (index.html, app.js, style.css, admin.html)
@@ -67,5 +84,5 @@ test/             node:test ile testler
 
 ## Olası geliştirmeler
 
-- E-posta doğrulama bağlantısı (gerçek bir e-posta adresini kanıtlamak için) ve şifre sıfırlama.
+- Hesabı başka cihaza taşımak için tek kullanımlık kurtarma kodu.
 - Telefon numarasını SMS ile doğrulama.
