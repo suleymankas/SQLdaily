@@ -142,3 +142,38 @@ test('günün sorusu, puanlama ve sıralama', async () => {
 test('giriş yapmadan soru görülemez', async () => {
   assert.equal((await client('9.9.9.9')('GET', '/api/today')).status, 401);
 });
+
+test('tek seferlik sıfırlama yalnızca bir kez çalışır', async () => {
+  const { DATA_RESETS } = await import('../src/db.js');
+  // Mevcut veriler var (önceki testler); sıfırlama işareti zaten konmuş olmalı
+  const mark = await db.get('SELECT key FROM app_meta WHERE key = ?', [`reset:${DATA_RESETS[0]}`]);
+  assert.ok(mark);
+  const before = Number((await db.get('SELECT COUNT(*) AS n FROM users')).n);
+  assert.ok(before > 0);
+  // Aynı veritabanını yeniden açmak verileri silmemeli
+  const url = process.env.TEST_DATABASE_URL;
+  if (url) {
+    const again = await openDb({ databaseUrl: url });
+    assert.equal(Number((await again.get('SELECT COUNT(*) AS n FROM users')).n), before);
+    await again.close();
+  }
+});
+
+test('işaretsiz veritabanında sıfırlama verileri siler, soruları korur', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sqld-')), 'x.db');
+  let d = await openDb({ file });
+  await d.run(`INSERT INTO users (first_name, last_name, name_key, reg_ip, reg_platform, created_at) VALUES ('A','B','a b','1','p',0)`);
+  await d.run('DELETE FROM app_meta'); // eski sürümden gelen, işareti olmayan veritabanı
+  await d.close();
+  d = await openDb({ file });
+  assert.equal(Number((await d.get('SELECT COUNT(*) AS n FROM users')).n), 0);
+  assert.ok(Number((await d.get('SELECT COUNT(*) AS n FROM questions')).n) > 0);
+  await d.run(`INSERT INTO users (first_name, last_name, name_key, reg_ip, reg_platform, created_at) VALUES ('C','D','c d','1','p',0)`);
+  await d.close();
+  d = await openDb({ file });
+  assert.equal(Number((await d.get('SELECT COUNT(*) AS n FROM users')).n), 1, 'ikinci açılışta silinmez');
+  await d.close();
+});

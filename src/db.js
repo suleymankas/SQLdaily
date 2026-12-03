@@ -137,5 +137,25 @@ export async function openDb({ databaseUrl, file } = {}) {
   }
   await store.run(`INSERT INTO questions (text, code, fingerprint, options, correct_index, explanation, created_at)
                    VALUES ${values.join(', ')} ON CONFLICT (fingerprint) DO NOTHING`, params);
+  await applyDataResets(store);
   return store;
+}
+
+// Tek seferlik yarışma sıfırlamaları. Listeye yeni bir kimlik eklenip yayınlandığında
+// sunucu açılışta bir kez çalışır: kullanıcılar, oturumlar, cevaplar ve günlük soru
+// geçmişi silinir; soru bankası kalır. Çalışanlar app_meta tablosunda işaretlenir,
+// böylece sonraki yeniden başlatmalarda tekrar çalışmaz.
+export const DATA_RESETS = ['2026-12-03-ilk-sifirlama'];
+
+async function applyDataResets(store) {
+  await store.run('CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+  for (const id of DATA_RESETS) {
+    const key = `reset:${id}`;
+    if (await store.get('SELECT key FROM app_meta WHERE key = ?', [key])) continue;
+    for (const table of ['attempts', 'sessions', 'daily_questions', 'users']) {
+      await store.run(`DELETE FROM ${table}`);
+    }
+    await store.run('INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO NOTHING', [key, new Date().toISOString()]);
+    console.log(`Yarışma sıfırlandı (${id}): kullanıcılar, cevaplar ve günlük sorular silindi.`);
+  }
 }
