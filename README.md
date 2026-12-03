@@ -19,11 +19,16 @@ Her gün bir MS SQL Server / T-SQL genel kültür sorusu soran, çoktan seçmeli
 
 ## Çalıştırma
 
-Node.js 22.13 veya üzeri gerekir. Harici paket yoktur (veritabanı olarak Node'un yerleşik SQLite modülü kullanılır).
+Node.js 22.13 veya üzeri gerekir.
+
+- `DATABASE_URL` tanımlıysa veriler **PostgreSQL**'de tutulur (ör. Neon). Yayın ortamında bu önerilir.
+- Tanımlı değilse Node'un yerleşik SQLite modülüyle yerel bir dosya kullanılır (geliştirme için pratik).
 
 ```bash
+npm install
 npm start            # http://localhost:3000
-npm test             # testler
+npm test             # testler (SQLite)
+TEST_DATABASE_URL=postgres://... npm test   # testler (PostgreSQL; tabloları siler!)
 ```
 
 Docker ile:
@@ -33,12 +38,24 @@ docker build -t sqldaily .
 docker run -d -p 3000:3000 -v sqldaily-data:/data -e ADMIN_TOKEN=uzun-gizli-bir-deger sqldaily
 ```
 
+## Render (ücretsiz plan) + Neon
+
+Render'ın ücretsiz planında dosya sistemi geçicidir: servis uyuduğunda, yeniden başladığında veya yeni sürüm yüklendiğinde yerel SQLite dosyası silinir. Bu yüzden verileri Neon'da tutun:
+
+1. https://neon.com adresinde ücretsiz bir proje açın (bölge olarak Frankfurt seçilebilir).
+2. Proje panelindeki **Connect** düğmesinden bağlantı adresini kopyalayın (`postgresql://...neon.tech/neondb?sslmode=require`).
+3. Render'da servisin **Environment** sekmesine `DATABASE_URL` adıyla bu adresi ekleyin ve kaydedin. Render servisi yeniden başlatır.
+4. Render loglarında `veritabanı: PostgreSQL` yazısını görmelisiniz. Tablolar ve soru bankası ilk açılışta otomatik oluşturulur.
+
+Ücretsiz Render servisi 15 dakika istek almazsa uyur ve ilk istekte yaklaşık 1 dakikada uyanır. Günün sorusu her istekte o anki saate göre seçildiği için 00:00 geçişi bundan etkilenmez. Süre "Soruyu göster"e basıldığında başladığından uyanma süresi puanı etkilemez.
+
 ## Ayarlar (ortam değişkenleri)
 
 | Değişken | Varsayılan | Açıklama |
 |---|---|---|
 | `PORT` | `3000` | Dinlenecek port |
-| `DB_FILE` | `data/sqldaily.db` | SQLite dosyası |
+| `DATABASE_URL` | (boş) | PostgreSQL bağlantı adresi (Neon: `postgresql://...?sslmode=require`) |
+| `DB_FILE` | `data/sqldaily.db` | `DATABASE_URL` yoksa kullanılan SQLite dosyası |
 | `QUIZ_TZ` | `Europe/Istanbul` | Günün başladığı saat dilimi |
 | `ADMIN_TOKEN` | (boş) | `/admin` sayfası için anahtar; boşsa yönetim kapalıdır |
 | `BLOCK_DUPLICATE_IP` | `1` | Aynı IP'den ikinci kaydı engelle |
@@ -58,7 +75,7 @@ Aynı ev, ofis, okul ya da mobil operatör ağındaki (CGNAT) kişiler genellikl
 
 ```
 src/server.js     HTTP sunucusu, API ve kurallar
-src/db.js         SQLite şeması ve soru bankasının yüklenmesi
+src/db.js         PostgreSQL / SQLite bağlantısı, şema ve soru bankasının yüklenmesi
 src/periods.js    gün / hafta / ay / yıl aralıkları
 src/questions.js  soru bankası
 public/           arayüz (index.html, app.js, style.css, admin.html)

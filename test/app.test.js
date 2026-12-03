@@ -11,12 +11,21 @@ const clock = () => now;
 let server, base, db;
 
 before(async () => {
-  db = openDb(':memory:');
+  // TEST_DATABASE_URL verilirse testler PostgreSQL üzerinde de çalışır (tablolar önce silinir)
+  const url = process.env.TEST_DATABASE_URL;
+  if (url) {
+    const { default: pg } = await import('pg');
+    const c = new pg.Client({ connectionString: url });
+    await c.connect();
+    await c.query('DROP TABLE IF EXISTS attempts, daily_questions, sessions, users, questions CASCADE');
+    await c.end();
+  }
+  db = await openDb(url ? { databaseUrl: url } : { file: ':memory:' });
   server = http.createServer(createApp(db, clock));
   await new Promise((r) => server.listen(0, r));
   base = `http://127.0.0.1:${server.address().port}`;
 });
-after(() => server.close());
+after(async () => { server.close(); await db.close(); });
 
 function client(ip) {
   let cookie = '';
@@ -42,6 +51,12 @@ test('yardımcılar', () => {
   assert.deepEqual([w.from, w.to], ['2026-11-30', '2026-12-06']);
   const m = periodRange('month', '2026-03-15', 1);
   assert.deepEqual([m.from, m.to], ['2026-02-01', '2026-02-28']);
+});
+
+test('soru bankasının tamamı yüklenir', async () => {
+  const { QUESTIONS } = await import('../src/questions.js');
+  const { n } = await db.get('SELECT COUNT(*) AS n FROM questions');
+  assert.equal(Number(n), QUESTIONS.length);
 });
 
 test('kayıt kuralları', async () => {
@@ -79,7 +94,7 @@ test('günün sorusu, puanlama ve sıralama', async () => {
   assert.equal(s2.body.question.id, s1.body.question.id, 'herkese aynı soru');
 
   const qid = s1.body.question.id;
-  const correct = db.prepare('SELECT correct_index FROM questions WHERE id = ?').get(qid).correct_index;
+  const correct = (await db.get('SELECT correct_index FROM questions WHERE id = ?', [qid])).correct_index;
 
   now += 30_000; // Ali 30 sn'de doğru
   const a1 = await ali('POST', '/api/today/answer', { choice: correct });

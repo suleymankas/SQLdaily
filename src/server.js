@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { openDb, tx } from './db.js';
+import { openDb, fingerprint } from './db.js';
 import { dayKey, periodRange, PERIODS } from './periods.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -12,6 +12,7 @@ const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const env = (k, d) => process.env[k] ?? d;
 export const config = {
   port: Number(env('PORT', 3000)),
+  databaseUrl: env('DATABASE_URL', ''),
   dbFile: env('DB_FILE', path.join(__dirname, '..', 'data', 'sqldaily.db')),
   timeZone: env('QUIZ_TZ', 'Europe/Istanbul'),
   trustProxy: env('TRUST_PROXY', '0') === '1',
@@ -118,28 +119,30 @@ setInterval(() => { const now = Date.now(); for (const [k, b] of buckets) if (b.
 export function createApp(db, clock = () => Date.now()) {
   const today = () => dayKey(clock(), config.timeZone);
 
-  const q = {
-    userByEmail: db.prepare('SELECT * FROM users WHERE email = ?'),
-    userByIdentity: db.prepare('SELECT id FROM users WHERE identity_key = ?'),
-    userByIp: db.prepare('SELECT id FROM users WHERE reg_ip = ? LIMIT 1'),
-    insertUser: db.prepare(`INSERT INTO users (first_name, last_name, phone, email, password_hash, identity_key, reg_ip, created_at)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`),
-    insertSession: db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)'),
-    sessionUser: db.prepare(`SELECT u.id, u.first_name, u.last_name, u.email FROM sessions s JOIN users u ON u.id = s.user_id
-                             WHERE s.token_hash = ? AND s.expires_at > ?`),
-    deleteSession: db.prepare('DELETE FROM sessions WHERE token_hash = ?'),
-    dailyQ: db.prepare('SELECT question_id FROM daily_questions WHERE day = ?'),
-    unusedQ: db.prepare(`SELECT id FROM questions WHERE id NOT IN (SELECT question_id FROM daily_questions)
-                         ORDER BY random() LIMIT 1`),
-    lruQ: db.prepare(`SELECT q.id FROM questions q JOIN daily_questions d ON d.question_id = q.id
-                      GROUP BY q.id ORDER BY MAX(d.day) ASC, random() LIMIT 1`),
-    insertDaily: db.prepare('INSERT INTO daily_questions (day, question_id) VALUES (?, ?)'),
-    question: db.prepare('SELECT * FROM questions WHERE id = ?'),
-    attempt: db.prepare('SELECT * FROM attempts WHERE user_id = ? AND day = ?'),
-    startAttempt: db.prepare('INSERT OR IGNORE INTO attempts (user_id, day, question_id, started_at) VALUES (?, ?, ?, ?)'),
-    answerAttempt: db.prepare(`UPDATE attempts SET answered_at = ?, choice = ?, is_correct = ?, elapsed_ms = ?, points = ?
-                               WHERE user_id = ? AND day = ? AND answered_at IS NULL`),
-    board: db.prepare(`
+  const S = {
+    userByEmail: 'SELECT * FROM users WHERE email = ?',
+    userByIdentity: 'SELECT id FROM users WHERE identity_key = ?',
+    userByIp: 'SELECT id FROM users WHERE reg_ip = ? LIMIT 1',
+    insertUser: `INSERT INTO users (first_name, last_name, phone, email, password_hash, identity_key, reg_ip, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+    insertSession: 'INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)',
+    sessionUser: `SELECT u.id, u.first_name, u.last_name, u.email FROM sessions s JOIN users u ON u.id = s.user_id
+                  WHERE s.token_hash = ? AND s.expires_at > ?`,
+    deleteSession: 'DELETE FROM sessions WHERE token_hash = ?',
+    purgeSessions: 'DELETE FROM sessions WHERE expires_at < ?',
+    dailyQ: 'SELECT question_id FROM daily_questions WHERE day = ?',
+    unusedQ: `SELECT id FROM questions WHERE id NOT IN (SELECT question_id FROM daily_questions)
+              ORDER BY random() LIMIT 1`,
+    lruQ: `SELECT q.id FROM questions q JOIN daily_questions d ON d.question_id = q.id
+           GROUP BY q.id ORDER BY MAX(d.day) ASC, random() LIMIT 1`,
+    insertDaily: 'INSERT INTO daily_questions (day, question_id) VALUES (?, ?) ON CONFLICT (day) DO NOTHING',
+    question: 'SELECT * FROM questions WHERE id = ?',
+    attempt: 'SELECT * FROM attempts WHERE user_id = ? AND day = ?',
+    startAttempt: `INSERT INTO attempts (user_id, day, question_id, started_at) VALUES (?, ?, ?, ?)
+                   ON CONFLICT (user_id, day) DO NOTHING`,
+    answerAttempt: `UPDATE attempts SET answered_at = ?, choice = ?, is_correct = ?, elapsed_ms = ?, points = ?
+                    WHERE user_id = ? AND day = ? AND answered_at IS NULL`,
+    board: `
       SELECT u.id, u.first_name, u.last_name,
              SUM(a.points) AS points,
              SUM(a.is_correct) AS correct,
@@ -148,43 +151,46 @@ export function createApp(db, clock = () => Date.now()) {
              MIN(a.answered_at) AS first_at
       FROM attempts a JOIN users u ON u.id = a.user_id
       WHERE a.day BETWEEN ? AND ? AND a.answered_at IS NOT NULL
-      GROUP BY u.id
-      ORDER BY points DESC, correct DESC, correct_ms ASC, first_at ASC`),
+      GROUP BY u.id, u.first_name, u.last_name
+      ORDER BY points DESC, correct DESC, correct_ms ASC, first_at ASC`,
   };
+  // Postgres SUM/COUNT sonuçlarını sayıya çevir
+  const num = (r) => ({ ...r, points: Number(r.points), correct: Number(r.correct), answered: Number(r.answered), correct_ms: Number(r.correct_ms) });
+  const boardRows = async (from, to) => (await db.all(S.board, [from, to])).map(num);
 
-  function questionForDay(day) {
-    const row = q.dailyQ.get(day);
+  // Süresi dolmuş oturumları arada bir temizle
+  setInterval(() => db.run(S.purgeSessions, [clock()]).catch(() => {}), 6 * 3600_000).unref();
+
+  async function questionForDay(day) {
+    const row = await db.get(S.dailyQ, [day]);
     if (row) return row.question_id;
-    return tx(db, () => {
-      const again = q.dailyQ.get(day);
-      if (again) return again.question_id;
-      const pick = q.unusedQ.get() || q.lruQ.get();
-      if (!pick) throw new HttpError(503, 'Soru bankası boş.');
-      q.insertDaily.run(day, pick.id);
-      return pick.id;
-    });
+    const pick = (await db.get(S.unusedQ)) || (await db.get(S.lruQ));
+    if (!pick) throw new HttpError(503, 'Soru bankası boş.');
+    // Aynı anda iki istek gelirse ilk yazan kazanır; sonra kaydı tekrar okuruz.
+    await db.run(S.insertDaily, [day, pick.id]);
+    return (await db.get(S.dailyQ, [day])).question_id;
   }
 
-  function publicQuestion(qid) {
-    const row = q.question.get(qid);
+  async function publicQuestion(qid) {
+    const row = await db.get(S.question, [qid]);
     return { id: row.id, text: row.text, code: row.code, options: JSON.parse(row.options) };
   }
 
-  function currentUser(req) {
+  async function currentUser(req) {
     const token = parseCookies(req).sid;
     if (!token) return null;
-    return q.sessionUser.get(sha256(token), clock()) || null;
+    return db.get(S.sessionUser, [sha256(token), clock()]);
   }
-  function requireUser(req) {
-    const u = currentUser(req);
+  async function requireUser(req) {
+    const u = await currentUser(req);
     if (!u) throw new HttpError(401, 'Lütfen giriş yapın.');
     return u;
   }
 
-  function sessionCookie(userId) {
+  async function sessionCookie(userId) {
     const token = crypto.randomBytes(32).toString('base64url');
     const maxAge = config.sessionDays * 86400;
-    q.insertSession.run(sha256(token), userId, clock() + maxAge * 1000);
+    await db.run(S.insertSession, [sha256(token), userId, clock() + maxAge * 1000]);
     return `sid=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${maxAge}${config.secureCookies ? '; Secure' : ''}`;
   }
 
@@ -194,9 +200,9 @@ export function createApp(db, clock = () => Date.now()) {
     return config.basePoints + Math.round(config.maxSpeedBonus * ratio);
   }
 
-  function leaderboard(period, offset, me) {
+  async function leaderboard(period, offset, me) {
     const range = periodRange(period, today(), offset);
-    const rows = q.board.all(range.from, range.to);
+    const rows = await boardRows(range.from, range.to);
     let mine = null;
     const list = rows.map((r, i) => {
       const isMe = me && r.id === me.id;
@@ -214,6 +220,15 @@ export function createApp(db, clock = () => Date.now()) {
     });
     return { period, offset, ...range, total: list.length, rows: list.slice(0, 100), me: mine };
   }
+
+  // Benzersizlik ihlali (SQLite ve Postgres)
+  const uniqueViolation = (e) => e && (e.code === '23505' || /UNIQUE constraint failed/.test(String(e.message)));
+  const violatedField = (e) => {
+    const s = `${e.constraint || ''} ${e.message || ''}`;
+    if (/email/.test(s)) return 'email';
+    if (/identity_key/.test(s)) return 'phone';
+    return null;
+  };
 
   // ---------- rotalar ----------
   const routes = {
@@ -234,97 +249,109 @@ export function createApp(db, clock = () => Date.now()) {
       if (password.length < 8 || password.length > 200) throw new HttpError(400, 'Şifre en az 8 karakter olmalı.', 'password');
 
       const identityKey = `${normName(firstName)}|${normName(lastName)}|${phone}`;
-      const pwHash = hashPassword(password);
+      const DUP_EMAIL = new HttpError(409, 'Bu e-posta adresiyle zaten bir hesap var.', 'email');
+      const DUP_ID = new HttpError(409, 'Bu ad, soyad ve telefon numarasıyla zaten bir hesap var.', 'phone');
 
-      const userId = tx(db, () => {
-        if (q.userByEmail.get(email)) throw new HttpError(409, 'Bu e-posta adresiyle zaten bir hesap var.', 'email');
-        if (q.userByIdentity.get(identityKey)) throw new HttpError(409, 'Bu ad, soyad ve telefon numarasıyla zaten bir hesap var.', 'phone');
-        if (config.blockDuplicateIp && q.userByIp.get(ip)) throw new HttpError(409, 'Bu IP adresinden zaten bir hesap oluşturulmuş.');
-        return Number(q.insertUser.run(firstName, lastName, phone, email, pwHash, identityKey, ip, clock()).lastInsertRowid);
-      });
-      return [201, { ok: true, user: { firstName, lastName, email } }, { 'Set-Cookie': sessionCookie(userId) }];
+      if (await db.get(S.userByEmail, [email])) throw DUP_EMAIL;
+      if (await db.get(S.userByIdentity, [identityKey])) throw DUP_ID;
+      if (config.blockDuplicateIp && await db.get(S.userByIp, [ip])) throw new HttpError(409, 'Bu IP adresinden zaten bir hesap oluşturulmuş.');
+
+      let userId;
+      try {
+        const row = await db.get(S.insertUser, [firstName, lastName, phone, email, hashPassword(password), identityKey, ip, clock()]);
+        userId = row.id;
+      } catch (e) {
+        // Aynı anda gelen iki kayıt: veritabanındaki UNIQUE kısıtı yakalar
+        if (uniqueViolation(e)) throw violatedField(e) === 'phone' ? DUP_ID : DUP_EMAIL;
+        throw e;
+      }
+      return [201, { ok: true, user: { firstName, lastName, email } }, { 'Set-Cookie': await sessionCookie(userId) }];
     },
 
     'POST /api/login': async (req) => {
       rateLimit('login:' + clientIp(req), 20, 15 * 60_000);
       const b = await readJson(req);
-      const user = q.userByEmail.get(normEmail(b.email));
+      const user = await db.get(S.userByEmail, [normEmail(b.email)]);
       if (!user || !verifyPassword(String(b.password || ''), user.password_hash)) {
         throw new HttpError(401, 'E-posta veya şifre hatalı.');
       }
       return [200, { ok: true, user: { firstName: user.first_name, lastName: user.last_name, email: user.email } },
-        { 'Set-Cookie': sessionCookie(user.id) }];
+        { 'Set-Cookie': await sessionCookie(user.id) }];
     },
 
     'POST /api/logout': async (req) => {
       const token = parseCookies(req).sid;
-      if (token) q.deleteSession.run(sha256(token));
+      if (token) await db.run(S.deleteSession, [sha256(token)]);
       return [200, { ok: true }, { 'Set-Cookie': `sid=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0${config.secureCookies ? '; Secure' : ''}` }];
     },
 
     'GET /api/me': async (req) => {
-      const u = currentUser(req);
+      const u = await currentUser(req);
       return [200, { user: u ? { firstName: u.first_name, lastName: u.last_name, email: u.email } : null }];
     },
 
     'GET /api/today': async (req) => {
-      const u = requireUser(req);
+      const u = await requireUser(req);
       const day = today();
-      const a = q.attempt.get(u.id, day);
+      const a = await db.get(S.attempt, [u.id, day]);
       const base = { day, serverNow: clock(), bonusWindowSec: config.bonusWindowSec, basePoints: config.basePoints, maxSpeedBonus: config.maxSpeedBonus };
       if (!a) return [200, { ...base, status: 'not_started' }];
-      const question = publicQuestion(a.question_id);
+      const question = await publicQuestion(a.question_id);
       if (a.answered_at == null) return [200, { ...base, status: 'in_progress', startedAt: a.started_at, question }];
-      const full = q.question.get(a.question_id);
-      return [200, { ...base, status: 'answered', question, result: resultOf(a, full, day, u) }];
+      const full = await db.get(S.question, [a.question_id]);
+      return [200, { ...base, status: 'answered', question, result: await resultOf(a, full, day, u) }];
     },
 
     'POST /api/today/start': async (req) => {
-      const u = requireUser(req);
+      const u = await requireUser(req);
       const day = today();
-      const qid = questionForDay(day);
-      q.startAttempt.run(u.id, day, qid, clock());
-      const a = q.attempt.get(u.id, day);
+      const qid = await questionForDay(day);
+      await db.run(S.startAttempt, [u.id, day, qid, clock()]);
+      const a = await db.get(S.attempt, [u.id, day]);
       if (a.answered_at != null) throw new HttpError(409, 'Bugünün sorusunu zaten yanıtladınız.');
-      return [200, { day, status: 'in_progress', startedAt: a.started_at, serverNow: clock(), question: publicQuestion(a.question_id) }];
+      return [200, { day, status: 'in_progress', startedAt: a.started_at, serverNow: clock(), question: await publicQuestion(a.question_id) }];
     },
 
     'POST /api/today/answer': async (req) => {
-      const u = requireUser(req);
+      const u = await requireUser(req);
       const b = await readJson(req);
       const day = today();
       const now = clock();
-      const result = tx(db, () => {
-        const a = q.attempt.get(u.id, day);
-        if (!a) throw new HttpError(409, 'Önce günün sorusunu açın.');
-        if (a.answered_at != null) throw new HttpError(409, 'Bugünün sorusunu zaten yanıtladınız.');
-        const full = q.question.get(a.question_id);
-        const opts = JSON.parse(full.options);
-        const choice = Number(b.choice);
-        if (!Number.isInteger(choice) || choice < 0 || choice >= opts.length) throw new HttpError(400, 'Geçersiz seçim.');
-        const correct = choice === full.correct_index ? 1 : 0;
-        const elapsed = now - a.started_at;
-        const points = computePoints(correct, elapsed);
-        q.answerAttempt.run(now, choice, correct, elapsed, points, u.id, day);
-        return resultOf(q.attempt.get(u.id, day), full, day, u);
-      });
+      const a = await db.get(S.attempt, [u.id, day]);
+      if (!a) throw new HttpError(409, 'Önce günün sorusunu açın.');
+      if (a.answered_at != null) throw new HttpError(409, 'Bugünün sorusunu zaten yanıtladınız.');
+      const full = await db.get(S.question, [a.question_id]);
+      const opts = JSON.parse(full.options);
+      const choice = Number(b.choice);
+      if (!Number.isInteger(choice) || choice < 0 || choice >= opts.length) throw new HttpError(400, 'Geçersiz seçim.');
+      const correct = choice === full.correct_index ? 1 : 0;
+      const elapsed = now - a.started_at;
+      const points = computePoints(correct, elapsed);
+      // "answered_at IS NULL" koşulu, aynı anda gönderilen iki cevaptan yalnızca birini kabul eder
+      const { changes } = await db.run(S.answerAttempt, [now, choice, correct, elapsed, points, u.id, day]);
+      if (!changes) throw new HttpError(409, 'Bugünün sorusunu zaten yanıtladınız.');
+      const result = await resultOf(await db.get(S.attempt, [u.id, day]), full, day, u);
       return [200, { status: 'answered', result }];
     },
 
     'GET /api/leaderboard': async (req, url) => {
-      const me = currentUser(req);
+      const me = await currentUser(req);
       const period = url.searchParams.get('period') || 'day';
       if (!PERIODS.includes(period)) throw new HttpError(400, 'Geçersiz dönem.');
       const offset = Math.min(Number(url.searchParams.get('offset') || 0), 1000);
-      return [200, leaderboard(period, offset, me)];
+      return [200, await leaderboard(period, offset, me)];
     },
 
     // ---- yönetici (ADMIN_TOKEN gerekli) ----
     'GET /api/admin/questions': async (req) => {
       requireAdmin(req);
-      const rows = db.prepare(`SELECT q.*, (SELECT group_concat(day, ',') FROM daily_questions d WHERE d.question_id = q.id) AS days
-                               FROM questions q ORDER BY q.id`).all();
-      return [200, { today: today(), questions: rows.map((r) => ({ ...r, options: JSON.parse(r.options) })) }];
+      const [questions, daily] = await Promise.all([
+        db.all('SELECT * FROM questions ORDER BY id'),
+        db.all('SELECT day, question_id FROM daily_questions ORDER BY day'),
+      ]);
+      const days = new Map();
+      for (const d of daily) days.set(d.question_id, [...(days.get(d.question_id) || []), d.day]);
+      return [200, { today: today(), questions: questions.map((r) => ({ ...r, options: JSON.parse(r.options), days: (days.get(r.id) || []).join(', ') })) }];
     },
     'POST /api/admin/questions': async (req) => {
       requireAdmin(req);
@@ -336,11 +363,13 @@ export function createApp(db, clock = () => Date.now()) {
       if (options.length < 2 || options.length > 6) throw new HttpError(400, '2-6 seçenek girin.');
       if (!Number.isInteger(correct) || correct < 0 || correct >= options.length) throw new HttpError(400, 'Doğru seçenek geçersiz.');
       try {
-        const r = db.prepare(`INSERT INTO questions (text, code, options, correct_index, explanation, created_at) VALUES (?, ?, ?, ?, ?, ?)`)
-          .run(text, b.code ? String(b.code) : null, JSON.stringify(options), correct, b.explanation ? String(b.explanation) : null, clock());
-        return [201, { ok: true, id: Number(r.lastInsertRowid) }];
+        const code = b.code ? String(b.code) : null;
+        const r = await db.get(`INSERT INTO questions (text, code, fingerprint, options, correct_index, explanation, created_at)
+                                VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+          [text, code, fingerprint(text, code), JSON.stringify(options), correct, b.explanation ? String(b.explanation) : null, clock()]);
+        return [201, { ok: true, id: r.id }];
       } catch (e) {
-        if (String(e.message).includes('UNIQUE')) throw new HttpError(409, 'Bu soru zaten var.');
+        if (uniqueViolation(e)) throw new HttpError(409, 'Bu soru zaten var.');
         throw e;
       }
     },
@@ -351,8 +380,8 @@ export function createApp(db, clock = () => Date.now()) {
       const qid = Number(b.questionId);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new HttpError(400, 'Gün YYYY-AA-GG biçiminde olmalı.');
       if (day <= today()) throw new HttpError(400, 'Yalnızca gelecek günler planlanabilir.');
-      if (!q.question.get(qid)) throw new HttpError(404, 'Soru bulunamadı.');
-      db.prepare('INSERT INTO daily_questions (day, question_id) VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET question_id = excluded.question_id').run(day, qid);
+      if (!(await db.get(S.question, [qid]))) throw new HttpError(404, 'Soru bulunamadı.');
+      await db.run('INSERT INTO daily_questions (day, question_id) VALUES (?, ?) ON CONFLICT (day) DO UPDATE SET question_id = excluded.question_id', [day, qid]);
       return [200, { ok: true }];
     },
   };
@@ -365,8 +394,8 @@ export function createApp(db, clock = () => Date.now()) {
     }
   }
 
-  function resultOf(a, full, day, u) {
-    const board = q.board.all(day, day);
+  async function resultOf(a, full, day, u) {
+    const board = await boardRows(day, day);
     const rank = board.findIndex((r) => r.id === u.id) + 1;
     return {
       choice: a.choice,
@@ -416,8 +445,9 @@ export function createApp(db, clock = () => Date.now()) {
 
 // Doğrudan çalıştırıldığında sunucuyu başlat
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
-  const db = openDb(config.dbFile);
+  const db = await openDb({ databaseUrl: config.databaseUrl, file: config.dbFile });
   http.createServer(createApp(db)).listen(config.port, () => {
-    console.log(`SQLdaily http://localhost:${config.port} adresinde çalışıyor (saat dilimi: ${config.timeZone})`);
+    console.log(`SQLdaily http://localhost:${config.port} adresinde çalışıyor ` +
+      `(veritabanı: ${db.dialect === 'pg' ? 'PostgreSQL' : 'SQLite ' + config.dbFile}, saat dilimi: ${config.timeZone})`);
   });
 }
