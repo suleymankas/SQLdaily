@@ -107,7 +107,7 @@
     p.textContent = `Süreniz: ${fmtMs(r.elapsedMs)}` + (r.dailyRank ? ` · Bugünkü sıranız: ${r.dailyRank} / ${r.dailyTotal}` : '');
     box.append(h, p);
     if (r.explanation) { const e = document.createElement('p'); e.className = 'muted'; e.textContent = r.explanation; box.append(e); }
-    const n = document.createElement('p'); n.className = 'muted'; n.textContent = 'Yeni soru yarın sabah 00:00\'da.'; box.append(n);
+    const n = document.createElement('p'); n.className = 'muted'; n.textContent = 'Yeni soru gece 00:00\'da.'; box.append(n);
   }
 
   async function loadToday() {
@@ -186,7 +186,7 @@
       if (r.isMe) tr.className = 'me';
       const cells = [
         [r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : r.rank, 'rank'],
-        [r.isMe ? `${r.name} (siz)` : r.name, ''],
+        [r.isMe ? `${r.name} (siz)` : r.name, 'name'],
         [r.points, 'num'],
         [`${r.correct}/${r.answered}`, 'num'],
         [fmtMs(r.avgMs), 'num hide-sm'],
