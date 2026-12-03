@@ -3,26 +3,44 @@
   --primary: #2563eb; --primary-ink: #ffffff; --ok: #15803d; --ok-bg: #dcfce7; --bad: #b91c1c; --bad-bg: #fee2e2;
   --me-bg: #eff6ff; --code-bg: #0f172a; --code-ink: #e2e8f0; --gold: #ca8a04;
   --sql-red: #cc2927;
-  color-scheme: light dark;
+  color-scheme: light;
+}
+/* Koyu tema: kullanıcı seçtiyse ya da seçim yokken cihaz koyu moddaysa */
+:root[data-theme="dark"] {
+  --bg: #0b1020; --card: #121a2e; --text: #e5e7eb; --muted: #94a3b8; --border: #243049;
+  --primary: #3b82f6; --ok: #4ade80; --ok-bg: #14532d55; --bad: #f87171; --bad-bg: #7f1d1d55;
+  --me-bg: #1e3a8a55; --code-bg: #020617; --gold: #facc15;
+  --sql-red: #f05a55;
+  color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #0b1020; --card: #121a2e; --text: #e5e7eb; --muted: #94a3b8; --border: #243049;
     --primary: #3b82f6; --ok: #4ade80; --ok-bg: #14532d55; --bad: #f87171; --bad-bg: #7f1d1d55;
     --me-bg: #1e3a8a55; --code-bg: #020617; --gold: #facc15;
     --sql-red: #f05a55;
+    color-scheme: dark;
   }
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-text-size-adjust: 100%; transition: background-color .2s, color .2s; }
+button, a { -webkit-tap-highlight-color: transparent; }
 .wrap { max-width: 760px; margin: 0 auto; padding: 0 16px; }
-.top { background: var(--card); border-bottom: 1px solid var(--border); }
-.top-inner { display: flex; align-items: center; justify-content: space-between; height: 56px; }
+.top { background: var(--card); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 10; padding-top: env(safe-area-inset-top); }
+.top-inner { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 56px; }
+.top-right { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .brand { font-weight: 700; font-size: 20px; color: var(--text); text-decoration: none; display: flex; align-items: center; gap: 6px; }
 .logo { color: var(--sql-red); font-family: "Segoe UI", "Segoe UI Web (West European)", -apple-system, "Helvetica Neue", Arial, sans-serif; font-weight: 600; letter-spacing: -0.01em; }
 .logo-icon { width: 22px; height: 22px; fill: none; stroke: var(--sql-red); stroke-width: 2.2; stroke-linecap: round; flex: none; }
 .brand-daily { margin-left: -6px; font-weight: 400; }
-.user-box { display: flex; gap: 12px; align-items: center; font-size: 14px; }
+.user-box { display: flex; gap: 12px; align-items: center; font-size: 14px; min-width: 0; }
+.user-box span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.theme-toggle { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--text); cursor: pointer; padding: 0; }
+.theme-toggle:hover { border-color: var(--primary); }
+.theme-toggle svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.theme-toggle .sun { display: none; }
+.theme-toggle[data-current="dark"] .sun { display: block; }
+.theme-toggle[data-current="dark"] .moon { display: none; }
 main { padding-top: 20px; display: grid; gap: 16px; }
 main > * { min-width: 0; }
 .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px; }
@@ -52,7 +70,7 @@ input.invalid { border-color: var(--bad); }
 .q-text { font-size: 18px; font-weight: 500; }
 .code { background: var(--code-bg); color: var(--code-ink); padding: 14px; border-radius: 10px; overflow-x: auto; font: 14px/1.5 ui-monospace, "Cascadia Code", Consolas, monospace; white-space: pre; }
 .options { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; counter-reset: opt; }
-.options button { width: 100%; text-align: left; font: inherit; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--text); cursor: pointer; display: flex; gap: 10px; }
+.options button { width: 100%; min-height: 48px; text-align: left; font: inherit; padding: 12px 14px; align-items: flex-start; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--text); cursor: pointer; display: flex; gap: 10px; }
 .options button:not(:disabled):hover { border-color: var(--primary); }
 .options button .letter { font-weight: 700; color: var(--muted); }
 .options button.correct { border-color: var(--ok); background: var(--ok-bg); }
@@ -70,10 +88,31 @@ input.invalid { border-color: var(--bad); }
 .board .num { text-align: right; font-variant-numeric: tabular-nums; }
 .board tr.me td { background: var(--me-bg); font-weight: 600; }
 .board td.rank { width: 40px; font-weight: 600; }
+.board td.name { max-width: 0; width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .board tr:nth-child(1) td.rank { color: var(--gold); }
 .foot { font-size: 13px; padding: 20px 16px 40px; text-align: center; }
+.foot { padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
 @media (max-width: 520px) {
+  body { font-size: 15px; }
+  .wrap { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
+  main { padding-top: 12px; gap: 12px; }
   .row2 { grid-template-columns: 1fr; }
-  .card { padding: 16px; }
+  .card { padding: 16px; border-radius: 12px; }
+  h1 { font-size: 21px; } h2 { font-size: 17px; }
+  .brand { font-size: 18px; }
+  .user-box { font-size: 13px; }
+  .timer { font-size: 24px; }
+  .q-text { font-size: 17px; }
+  .code { font-size: 13px; padding: 12px; }
+  .btn.primary { width: 100%; padding: 12px 16px; }
+  .tab { padding: 8px 10px; }
+  #periodTabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; }
+  #periodTabs .tab { padding: 8px 2px; font-size: 13px; line-height: 1.2; white-space: normal; text-align: center; }
+  .period-nav { font-size: 14px; }
+  .board { font-size: 14px; }
+  .board th, .board td { padding: 9px 5px; }
   .board .hide-sm { display: none; }
+}
+@media (max-width: 360px) {
+  .brand-daily { display: none; }
 }
