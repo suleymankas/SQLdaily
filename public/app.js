@@ -149,6 +149,7 @@
     try {
       const d = await api('POST', '/api/today/answer', { choice: i });
       renderResult(d.result);
+      if (d.result.correct && window.confetti) window.confetti();
       state.period = 'day'; state.offset = 0; syncTabs();
       loadBoard();
     } catch (e) {
