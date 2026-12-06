@@ -33,12 +33,31 @@
   // ---------- oturum ----------
   function setUser(u) {
     state.user = u;
-    $('userBox').hidden = !u;
     $('authView').hidden = !!u;
     $('quizView').hidden = !u;
-    if (u) { $('userName').textContent = `${u.firstName} ${u.lastName}`; loadToday(); }
+    if (u) loadToday();
     loadBoard();
   }
+
+  // ---------- ana sekmeler ----------
+  const VIEWS = { quiz: 'soru', board: 'siralama', invite: 'davet' };
+  function showView(v) {
+    if (!VIEWS[v]) v = 'quiz';
+    document.querySelectorAll('[data-view]').forEach((b) => {
+      const on = b.dataset.view === v;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', on);
+    });
+    for (const k of Object.keys(VIEWS)) $('view-' + k).hidden = k !== v;
+    if (v === 'board') loadBoard();
+  }
+  const viewFromHash = () => Object.keys(VIEWS).find((k) => '#' + VIEWS[k] === location.hash) || 'quiz';
+  document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
+    const v = b.dataset.view;
+    history.replaceState(null, '', v === 'quiz' ? location.pathname : '#' + VIEWS[v]);
+    showView(v);
+  }));
+  window.addEventListener('hashchange', () => showView(viewFromHash()));
 
   $('registerForm').addEventListener('submit', async (ev) => {
     ev.preventDefault();
@@ -63,6 +82,7 @@
   function startTimer(startedAt, serverNow) {
     stopTimer();
     const localStart = Date.now() - (serverNow - startedAt);
+    $('timer').hidden = false;
     const tick = () => { $('timer').textContent = fmtClock(Date.now() - localStart); state.timerId = requestAnimationFrame(tick); };
     tick();
   }
@@ -90,6 +110,7 @@
 
   function renderResult(r) {
     stopTimer();
+    $('timer').hidden = false;
     $('timer').textContent = fmtClock(r.elapsedMs);
     const btns = $('qOptions').querySelectorAll('button');
     btns.forEach((b, i) => {
@@ -101,26 +122,19 @@
     box.hidden = false;
     box.className = 'result ' + (r.correct ? 'ok' : 'bad');
     box.innerHTML = '';
+    const head = document.createElement('div'); head.className = 'result-head';
     const h = document.createElement('h3');
-    h.textContent = r.correct ? `Doğru! +${r.points} puan` : 'Yanlış cevap';
-    const p = document.createElement('p');
-    p.textContent = `Süreniz: ${fmtMs(r.elapsedMs)}` + (r.dailyRank ? ` · Bugünkü sıranız: ${r.dailyRank} / ${r.dailyTotal}` : '');
-    box.append(h, p);
-    if (r.explanation) { const e = document.createElement('p'); e.className = 'muted'; e.textContent = r.explanation; box.append(e); }
-    const n = document.createElement('p'); n.className = 'muted'; n.textContent = 'Yeni soru gece 00:00\'da.'; box.append(n);
+    h.textContent = r.correct ? `Doğru! +${r.points} puan` : 'Yanlış';
     const sb = document.createElement('button');
-    sb.type = 'button'; sb.className = 'btn primary share-result'; sb.textContent = 'Sonucunu paylaş';
-    sb.addEventListener('click', async () => {
-      const text = resultShareText(r);
-      if (navigator.share) {
-        try { await navigator.share({ title: 'SQLdaily', text, url: SITE_URL }); return; }
-        catch (e) { if (e.name === 'AbortError') return; }
-      }
-      const ok = await copyText(`${text}\n${SITE_URL}`);
-      sb.textContent = ok ? 'Kopyalandı ✓' : 'Kopyalanamadı';
-      setTimeout(() => { sb.textContent = 'Sonucunu paylaş'; }, 2500);
-    });
-    box.append(sb);
+    sb.type = 'button'; sb.className = 'mini-share'; sb.title = 'Sonucunu paylaş'; sb.setAttribute('aria-label', 'Sonucunu paylaş');
+    sb.innerHTML = SHARE_SVG;
+    sb.addEventListener('click', () => share(resultShareText(r), '\n'));
+    head.append(h, sb);
+    const p = document.createElement('p');
+    p.className = 'muted';
+    p.textContent = fmtMs(r.elapsedMs) + (r.dailyRank ? ` · Bugün ${r.dailyRank}. / ${r.dailyTotal}` : '');
+    box.append(head, p);
+    if (r.explanation) { const e = document.createElement('p'); e.className = 'explain'; e.textContent = r.explanation; box.append(e); }
   }
 
   async function loadToday() {
@@ -129,10 +143,8 @@
       const d = await api('GET', '/api/today');
       state.todayKey = d.day;
       $('quizDay').textContent = fmtDay(d.day);
-      $('baseP').textContent = d.basePoints;
-      $('bonusP').textContent = d.maxSpeedBonus;
-      $('bonusW').textContent = d.bonusWindowSec >= 60 ? `${Math.round(d.bonusWindowSec / 60)} dakika` : `${d.bonusWindowSec} saniye`;
       if (d.status === 'not_started') {
+        stopTimer(); $('timer').hidden = true;
         $('quizIntro').hidden = false; $('quizBody').hidden = true; $('qResult').hidden = true;
       } else if (d.status === 'in_progress') {
         $('qResult').hidden = true;
@@ -165,7 +177,6 @@
       renderResult(d.result);
       if (d.result.correct && window.confetti) window.confetti();
       state.period = 'day'; state.offset = 0; syncTabs();
-      loadBoard();
     } catch (e) {
       $('quizError').textContent = e.message;
       loadToday();
@@ -194,20 +205,23 @@
     }
   }
 
-  let shareMsgTimer;
-  function flash(msg) {
-    $('shareMsg').textContent = msg;
-    clearTimeout(shareMsgTimer);
-    shareMsgTimer = setTimeout(() => { $('shareMsg').textContent = ''; }, 3000);
+  const SHARE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>';
+
+  let toastTimer;
+  function toast(msg) {
+    const t = $('toast');
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
   }
 
   // Telefonlarda sistemin paylaş menüsünü açar; yoksa metni panoya kopyalar.
-  async function share(text) {
+  async function share(text, sep = ' ') {
     if (navigator.share) {
       try { await navigator.share({ title: 'SQLdaily', text, url: SITE_URL }); return; }
       catch (e) { if (e.name === 'AbortError') return; }
     }
-    flash(await copyText(`${text} ${SITE_URL}`) ? 'Paylaşım metni kopyalandı, istediğin yere yapıştırabilirsin.' : 'Kopyalanamadı: ' + SITE_URL);
+    toast(await copyText(text + sep + SITE_URL) ? 'Kopyalandı' : 'Kopyalanamadı');
   }
 
   // Cevabı ele vermeden sonucu anlatan metin
@@ -220,7 +234,7 @@
 
   setShareLinks(INVITE_TEXT);
   $('shareBtn').addEventListener('click', () => share(INVITE_TEXT));
-  $('copyLinkBtn').addEventListener('click', async () => flash(await copyText(SITE_URL) ? 'Bağlantı kopyalandı.' : 'Kopyalanamadı: ' + SITE_URL));
+  $('copyLinkBtn').addEventListener('click', async () => toast(await copyText(SITE_URL) ? 'Bağlantı kopyalandı' : 'Kopyalanamadı'));
 
   // ---------- sıralama ----------
   function syncTabs() {
@@ -241,8 +255,6 @@
     $('nextPeriod').style.visibility = nav ? 'visible' : 'hidden';
     $('nextPeriod').disabled = state.offset === 0;
     $('periodLabel').textContent = d.label;
-    $('periodState').hidden = !nav;
-    $('periodState').textContent = d.complete ? 'Tamamlandı' : 'Devam ediyor';
 
     const tb = $('boardBody');
     tb.innerHTML = '';
@@ -251,10 +263,9 @@
       if (r.isMe) tr.className = 'me';
       const cells = [
         [r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : r.rank, 'rank'],
-        [r.isMe ? `${r.name} (siz)` : r.name, 'name'],
+        [r.isMe ? `${r.name} (sen)` : r.name, 'name'],
         [r.points, 'num'],
         [`${r.correct}/${r.answered}`, 'num'],
-        [fmtMs(r.avgMs), 'num hide-sm'],
       ];
       for (const [v, cls] of cells) { const td = document.createElement('td'); td.textContent = v; if (cls) td.className = cls; tr.append(td); }
       tb.append(tr);
@@ -262,15 +273,17 @@
     $('boardEmpty').hidden = d.rows.length > 0;
 
     const my = $('myRank');
-    if (state.user) {
-      my.hidden = false;
-      my.textContent = d.me
-        ? `${d.me.name}, bu dönemde ${d.total} kişi içinde ${d.me.rank}. sıradasınız · ${d.me.points} puan`
-        : 'Bu dönemde henüz yanıtınız yok.';
-    } else my.hidden = true;
+    my.hidden = !(state.user && d.me);
+    if (d.me) {
+      my.innerHTML = '';
+      const a = document.createElement('span'); a.innerHTML = '<strong></strong> / ' ; a.firstChild.textContent = `${d.me.rank}.`; a.append(String(d.total));
+      const b = document.createElement('span'); b.textContent = `${d.me.points} puan`;
+      my.append(a, b);
+    }
   }
 
   // ---------- başlangıç ----------
+  showView(viewFromHash());
   api('GET', '/api/me').then((d) => setUser(d.user)).catch(() => setUser(null));
   // Gün değişince / sekmeye dönülünce yenile
   document.addEventListener('visibilitychange', () => { if (!document.hidden && state.user) { loadToday(); loadBoard(); } });

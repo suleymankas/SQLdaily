@@ -25,100 +25,100 @@
   <header class="top">
     <div class="wrap top-inner">
       <a class="brand" href="/"><svg class="logo-icon" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/></svg><span class="logo">SQL</span><span class="brand-daily">daily</span></a>
-      <div class="top-right">
-        <div id="userBox" class="user-box" hidden>
-          <span id="userName"></span>
-        </div>
-        <button id="themeToggle" class="theme-toggle" type="button" aria-label="Temayı değiştir"><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
-      </div>
+      <button id="themeToggle" class="theme-toggle" type="button" aria-label="Temayı değiştir"><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
     </div>
   </header>
 
   <main class="wrap">
-    <!-- Kayıt / Giriş -->
-    <section id="authView" class="card auth" hidden>
-      <h1>Her gün bir SQL Server sorusu</h1>
-      <p class="muted">Günün sorusunu en hızlı ve doğru yanıtlayan en çok puanı alır. Katılmak için adınızı ve soyadınızı girin.</p>
-      <form id="registerForm" class="form" novalidate>
-        <div class="row2">
-          <label>Ad<input name="firstName" autocomplete="given-name" required maxlength="50"></label>
-          <label>Soyad<input name="lastName" autocomplete="family-name" required maxlength="50"></label>
+    <!-- Ana sekmeler -->
+    <nav class="nav" role="tablist" aria-label="Bölümler">
+      <button class="nav-tile t-quiz active" data-view="quiz" role="tab" aria-selected="true">
+        <span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/></svg></span>
+        <span class="nav-label">Soru</span>
+      </button>
+      <button class="nav-tile t-board" data-view="board" role="tab" aria-selected="false">
+        <span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v6a4 4 0 0 1-8 0z"/><path d="M8 5H5c0 3 1.5 4.5 3.3 4.9M16 5h3c0 3-1.5 4.5-3.3 4.9M12 13v4M8.5 21h7M10 17h4v4h-4z"/></svg></span>
+        <span class="nav-label">Sıralama</span>
+      </button>
+      <button class="nav-tile t-invite" data-view="invite" role="tab" aria-selected="false">
+        <span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><circle cx="16.5" cy="7.5" r="2.8"/><path d="M17 13.2c2.7.4 4.5 2.6 4.5 5.8"/></svg></span>
+        <span class="nav-label">Davet</span>
+      </button>
+    </nav>
+
+    <!-- Soru -->
+    <section id="view-quiz" class="card view" role="tabpanel">
+      <!-- Kayıt -->
+      <div id="authView" hidden>
+        <h1>Her gün bir SQL sorusu</h1>
+        <form id="registerForm" class="form" novalidate>
+          <div class="row2">
+            <input name="firstName" autocomplete="given-name" placeholder="Ad" aria-label="Ad" required maxlength="50">
+            <input name="lastName" autocomplete="family-name" placeholder="Soyad" aria-label="Soyad" required maxlength="50">
+          </div>
+          <p class="error" id="registerError" role="alert"></p>
+          <button class="btn primary" type="submit">Başla</button>
+        </form>
+      </div>
+
+      <!-- Günün sorusu -->
+      <div id="quizView" hidden>
+        <div class="card-head">
+          <span id="quizDay" class="pill"></span>
+          <div class="timer" id="timer" hidden>00:00.0</div>
         </div>
-        <p class="hint">Bu cihaz ve tarayıcıdan yalnızca bir yarışmacı katılabilir. Bir kez kaydolduktan sonra tarayıcı verilerini silmediğiniz sürece bu ekranı tekrar görmezsiniz.</p>
-        <p class="error" id="registerError" role="alert"></p>
-        <button class="btn primary" type="submit">Başla</button>
-      </form>
+
+        <div id="quizIntro" class="intro" hidden>
+          <p class="muted">Süre, soruyu açınca başlar. Tek hakkın var.</p>
+          <button id="startBtn" class="btn primary">Soruyu göster</button>
+        </div>
+
+        <div id="quizBody" hidden>
+          <p id="qText" class="q-text"></p>
+          <pre id="qCode" class="code" hidden></pre>
+          <ol id="qOptions" class="options"></ol>
+          <div id="qResult" class="result" hidden></div>
+        </div>
+        <p class="error" id="quizError" role="alert"></p>
+      </div>
     </section>
 
-    <!-- Günün sorusu -->
-    <section id="quizView" class="card" hidden>
-      <div class="card-head">
-        <h2>Günün sorusu</h2>
-        <span id="quizDay" class="pill"></span>
-      </div>
-
-      <div id="quizIntro" hidden>
-        <p>Soruyu açtığınız anda süre başlar. Doğru cevap <strong id="baseP"></strong> puan, ilk
-          <strong id="bonusW"></strong> içinde hızınıza göre <strong id="bonusP"></strong> puana kadar ek puan kazandırır.
-          Her gün yalnızca bir cevap hakkınız var.</p>
-        <button id="startBtn" class="btn primary">Soruyu göster</button>
-      </div>
-
-      <div id="quizBody" hidden>
-        <div class="timer" id="timer">00:00.0</div>
-        <p id="qText" class="q-text"></p>
-        <pre id="qCode" class="code" hidden></pre>
-        <ol id="qOptions" class="options"></ol>
-        <div id="qResult" class="result" hidden></div>
-      </div>
-      <p class="error" id="quizError" role="alert"></p>
-    </section>
-
-    <!-- Paylaş -->
-    <section id="shareView" class="card share">
-      <div>
-        <h2>Arkadaşlarınla yarış</h2>
-        <p class="muted">Bağlantıyı paylaş, arkadaşların da her gün aynı soruyu çözsün. Sıralamada kim önde?</p>
-      </div>
-      <div class="share-actions">
-        <button id="shareBtn" class="btn primary" type="button">Paylaş</button>
-        <button id="copyLinkBtn" class="btn" type="button">Bağlantıyı kopyala</button>
-        <a id="shareWa" class="btn" target="_blank" rel="noopener">WhatsApp</a>
-        <a id="shareX" class="btn" target="_blank" rel="noopener">X</a>
-        <a id="shareTg" class="btn" target="_blank" rel="noopener">Telegram</a>
-      </div>
-      <p id="shareMsg" class="hint" role="status"></p>
-    </section>
-
-    <!-- Liderlik tablosu -->
-    <section id="boardView" class="card">
-      <div class="card-head">
-        <h2>Sıralama</h2>
-      </div>
-      <div class="tabs scroll" id="periodTabs" role="tablist">
-        <button class="tab active" data-period="day">Günlük</button>
-        <button class="tab" data-period="week">Haftalık</button>
-        <button class="tab" data-period="month">Aylık</button>
-        <button class="tab" data-period="year">Yıllık</button>
-        <button class="tab" data-period="all">Tüm zamanlar</button>
+    <!-- Sıralama -->
+    <section id="view-board" class="card view" role="tabpanel" hidden>
+      <div class="seg" id="periodTabs" role="tablist" aria-label="Dönem">
+        <button class="seg-btn active" data-period="day">Gün</button>
+        <button class="seg-btn" data-period="week">Hafta</button>
+        <button class="seg-btn" data-period="month">Ay</button>
+        <button class="seg-btn" data-period="year">Yıl</button>
+        <button class="seg-btn" data-period="all">Tümü</button>
       </div>
       <div class="period-nav">
-        <button id="prevPeriod" class="btn small" aria-label="Önceki dönem">‹</button>
-        <div><span id="periodLabel"></span> <span id="periodState" class="pill subtle"></span></div>
-        <button id="nextPeriod" class="btn small" aria-label="Sonraki dönem">›</button>
+        <button id="prevPeriod" class="icon-btn" aria-label="Önceki dönem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+        <span id="periodLabel"></span>
+        <button id="nextPeriod" class="icon-btn" aria-label="Sonraki dönem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button>
       </div>
       <div id="myRank" class="my-rank" hidden></div>
-      <div class="table-wrap">
-        <table class="board">
-          <thead><tr><th>#</th><th>Yarışmacı</th><th class="num">Puan</th><th class="num">Doğru</th><th class="num hide-sm">Ort. süre</th></tr></thead>
-          <tbody id="boardBody"></tbody>
-        </table>
+      <table class="board">
+        <thead><tr><th>#</th><th>Yarışmacı</th><th class="num">Puan</th><th class="num">Doğru</th></tr></thead>
+        <tbody id="boardBody"></tbody>
+      </table>
+      <p id="boardEmpty" class="muted center" hidden>Henüz yanıt yok.</p>
+    </section>
+
+    <!-- Davet -->
+    <section id="view-invite" class="card view invite" role="tabpanel" hidden>
+      <h2>Arkadaşlarınla yarış</h2>
+      <div class="share-icons">
+        <button id="shareBtn" class="share-ic ic-share" type="button" aria-label="Paylaş" title="Paylaş"><svg viewBox="0 0 24 24" aria-hidden="true" class="stroke"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg></button>
+        <a id="shareWa" class="share-ic ic-wa" target="_blank" rel="noopener" aria-label="WhatsApp ile paylaş" title="WhatsApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413z"/></svg></a>
+        <a id="shareTg" class="share-ic ic-tg" target="_blank" rel="noopener" aria-label="Telegram ile paylaş" title="Telegram"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/></svg></a>
+        <a id="shareX" class="share-ic ic-x" target="_blank" rel="noopener" aria-label="X ile paylaş" title="X"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></a>
+        <button id="copyLinkBtn" class="share-ic ic-link" type="button" aria-label="Bağlantıyı kopyala" title="Bağlantıyı kopyala"><svg viewBox="0 0 24 24" aria-hidden="true" class="stroke"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg></button>
       </div>
-      <p id="boardEmpty" class="muted center" hidden>Bu dönemde henüz yanıt yok.</p>
     </section>
   </main>
 
-  <footer class="wrap foot muted">Diğer yarışmacıların isimleri gizlilik için maskelenir.</footer>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="/confetti.js"></script>
   <script src="/app.js"></script>
 </body>
