@@ -79,6 +79,11 @@ input.invalid { border-color: var(--bad); }
 .result { margin-top: 14px; padding: 14px; border-radius: 10px; border: 1px solid var(--border); }
 .result.ok { border-color: var(--ok); } .result.bad { border-color: var(--bad); }
 .result h3 { margin: 0 0 6px; font-size: 17px; }
+.share { display: grid; gap: 12px; }
+.share h2 { margin-bottom: 4px; } .share p { margin: 0; }
+.share-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.share-actions .btn { text-decoration: none; font-size: 15px; padding: 8px 14px; }
+.share-result { margin-top: 10px; }
 .period-nav { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; font-weight: 600; text-align: center; }
 .my-rank { background: var(--me-bg); border-radius: 10px; padding: 10px 14px; margin-bottom: 10px; font-size: 15px; }
 .table-wrap { overflow-x: auto; }

@@ -108,12 +108,26 @@
     box.append(h, p);
     if (r.explanation) { const e = document.createElement('p'); e.className = 'muted'; e.textContent = r.explanation; box.append(e); }
     const n = document.createElement('p'); n.className = 'muted'; n.textContent = 'Yeni soru gece 00:00\'da.'; box.append(n);
+    const sb = document.createElement('button');
+    sb.type = 'button'; sb.className = 'btn primary share-result'; sb.textContent = 'Sonucunu paylaş';
+    sb.addEventListener('click', async () => {
+      const text = resultShareText(r);
+      if (navigator.share) {
+        try { await navigator.share({ title: 'SQLdaily', text, url: SITE_URL }); return; }
+        catch (e) { if (e.name === 'AbortError') return; }
+      }
+      const ok = await copyText(`${text}\n${SITE_URL}`);
+      sb.textContent = ok ? 'Kopyalandı ✓' : 'Kopyalanamadı';
+      setTimeout(() => { sb.textContent = 'Sonucunu paylaş'; }, 2500);
+    });
+    box.append(sb);
   }
 
   async function loadToday() {
     $('quizError').textContent = '';
     try {
       const d = await api('GET', '/api/today');
+      state.todayKey = d.day;
       $('quizDay').textContent = fmtDay(d.day);
       $('baseP').textContent = d.basePoints;
       $('bonusP').textContent = d.maxSpeedBonus;
@@ -157,6 +171,56 @@
       loadToday();
     }
   }
+
+  // ---------- paylaş ----------
+  const SITE_URL = location.origin + '/';
+  const INVITE_TEXT = 'Her gün bir SQL Server sorusu: SQLdaily\'de benimle yarış!';
+
+  function setShareLinks(text) {
+    const full = `${text} ${SITE_URL}`;
+    $('shareWa').href = 'https://wa.me/?text=' + encodeURIComponent(full);
+    $('shareX').href = 'https://x.com/intent/post?text=' + encodeURIComponent(text) + '&url=' + encodeURIComponent(SITE_URL);
+    $('shareTg').href = 'https://t.me/share/url?url=' + encodeURIComponent(SITE_URL) + '&text=' + encodeURIComponent(text);
+  }
+
+  async function copyText(t) {
+    try { await navigator.clipboard.writeText(t); return true; }
+    catch {
+      const ta = document.createElement('textarea');
+      ta.value = t; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.append(ta); ta.select();
+      let ok = false; try { ok = document.execCommand('copy'); } catch {}
+      ta.remove(); return ok;
+    }
+  }
+
+  let shareMsgTimer;
+  function flash(msg) {
+    $('shareMsg').textContent = msg;
+    clearTimeout(shareMsgTimer);
+    shareMsgTimer = setTimeout(() => { $('shareMsg').textContent = ''; }, 3000);
+  }
+
+  // Telefonlarda sistemin paylaş menüsünü açar; yoksa metni panoya kopyalar.
+  async function share(text) {
+    if (navigator.share) {
+      try { await navigator.share({ title: 'SQLdaily', text, url: SITE_URL }); return; }
+      catch (e) { if (e.name === 'AbortError') return; }
+    }
+    flash(await copyText(`${text} ${SITE_URL}`) ? 'Paylaşım metni kopyalandı, istediğin yere yapıştırabilirsin.' : 'Kopyalanamadı: ' + SITE_URL);
+  }
+
+  // Cevabı ele vermeden sonucu anlatan metin
+  function resultShareText(r) {
+    const day = fmtDay(state.todayKey);
+    const line = r.correct ? `✅ Doğru · ${fmtMs(r.elapsedMs)} · +${r.points} puan` : `❌ Bu sefer olmadı · ${fmtMs(r.elapsedMs)}`;
+    const rank = r.dailyRank ? ` · Bugün ${r.dailyRank}/${r.dailyTotal}. sıradayım` : '';
+    return `SQLdaily ${day}\n${line}${rank}\nSen kaç saniyede çözersin?`;
+  }
+
+  setShareLinks(INVITE_TEXT);
+  $('shareBtn').addEventListener('click', () => share(INVITE_TEXT));
+  $('copyLinkBtn').addEventListener('click', async () => flash(await copyText(SITE_URL) ? 'Bağlantı kopyalandı.' : 'Kopyalanamadı: ' + SITE_URL));
 
   // ---------- sıralama ----------
   function syncTabs() {
