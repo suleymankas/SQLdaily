@@ -33,9 +33,12 @@
   // ---------- oturum ----------
   function setUser(u) {
     state.user = u;
-    $('authView').hidden = !!u;
-    $('quizView').hidden = !u;
-    if (u) loadToday();
+    // Eski (ad-soyad ile kayıtlı) kullanıcı önce kullanıcı adı seçer
+    const ready = !!(u && u.username);
+    $('authView').hidden = ready;
+    $('quizView').hidden = !ready;
+    $('authTitle').textContent = u && !u.username ? 'Kullanıcı adını seç' : 'Her gün bir SQL sorusu';
+    if (ready) loadToday();
     loadBoard();
   }
 
@@ -68,7 +71,8 @@
     const btn = form.querySelector('button[type=submit]');
     btn.disabled = true;
     try {
-      const data = await api('POST', '/api/register', Object.fromEntries(new FormData(form)));
+      const url = state.user && !state.user.username ? '/api/username' : '/api/register';
+      const data = await api('POST', url, Object.fromEntries(new FormData(form)));
       form.reset();
       setUser(data.user);
     } catch (e) {

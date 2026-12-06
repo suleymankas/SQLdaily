@@ -50,12 +50,9 @@
     <section id="view-quiz" class="card view" role="tabpanel">
       <!-- Kayıt -->
       <div id="authView" hidden>
-        <h1>Her gün bir SQL sorusu</h1>
+        <h1 id="authTitle">Her gün bir SQL sorusu</h1>
         <form id="registerForm" class="form" novalidate>
-          <div class="row2">
-            <input name="firstName" autocomplete="given-name" placeholder="Ad" aria-label="Ad" required maxlength="50">
-            <input name="lastName" autocomplete="family-name" placeholder="Soyad" aria-label="Soyad" required maxlength="50">
-          </div>
+          <input name="username" autocomplete="username" placeholder="Kullanıcı adı" aria-label="Kullanıcı adı" required minlength="3" maxlength="20" autocapitalize="none" spellcheck="false">
           <p class="error" id="registerError" role="alert"></p>
           <button class="btn primary" type="submit">Başla</button>
         </form>

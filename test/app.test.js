@@ -44,7 +44,7 @@ function client(ip, ua = WIN_CHROME) {
   };
 }
 
-const reg = (o = {}) => ({ firstName: 'Ali', lastName: 'Yılmaz', ...o });
+const reg = (username = 'ali_42') => ({ username });
 
 test('yardımcılar', () => {
   assert.equal(maskName('Süleyman', 'Kaş'), 'S****** K**');
@@ -72,31 +72,38 @@ test('kayıt kuralları', async () => {
 
   // Kalıcı oturum: kayıttan sonra /api/me kullanıcıyı tanır ve çerezi yeniler
   r = await ali('GET', '/api/me');
-  assert.equal(r.body.user.firstName, 'Ali');
+  assert.equal(r.body.user.username, 'ali_42');
 
   // Aynı IP + aynı platform, farklı kişi -> engellenir
-  r = await client('10.0.0.1')('POST', '/api/register', reg({ firstName: 'Veli' }));
+  r = await client('10.0.0.1')('POST', '/api/register', reg('veli'));
   assert.equal(r.status, 409); assert.match(r.body.error, /cihaz/);
 
-  // Çerezini silen Ali aynı cihazdan aynı adla gelirse kendi hesabına döner
+  // Çerezini silen Ali aynı cihazdan aynı kullanıcı adıyla gelirse kendi hesabına döner (büyük/küçük harf fark etmez)
   const aliAgain = client('10.0.0.1');
-  r = await aliAgain('POST', '/api/register', reg({ firstName: ' ali ', lastName: 'YILMAZ' }));
+  r = await aliAgain('POST', '/api/register', reg(' ALI_42 '));
   assert.equal(r.status, 200); assert.equal(r.body.returning, true);
+  assert.equal(r.body.user.username, 'ali_42');
   const { n } = await db.get('SELECT COUNT(*) AS n FROM users');
   assert.equal(Number(n), 1);
 
   // Aynı IP, farklı platform -> olur
-  r = await client('10.0.0.1', IPHONE_SAFARI)('POST', '/api/register', reg({ firstName: 'Zeynep' }));
+  r = await client('10.0.0.1', IPHONE_SAFARI)('POST', '/api/register', reg('zeynep'));
   assert.equal(r.status, 201);
 
   // Farklı IP, aynı platform -> olur
   clients.ayse = client('10.0.0.4');
-  r = await clients.ayse('POST', '/api/register', reg({ firstName: 'Ayşe' }));
+  r = await clients.ayse('POST', '/api/register', reg('Ayşe.Y'));
   assert.equal(r.status, 201);
 
-  // Eksik ad
-  r = await client('10.0.0.9')('POST', '/api/register', { firstName: 'A', lastName: '' });
-  assert.equal(r.status, 400);
+  // Alınmış kullanıcı adı (başka cihazdan, farklı yazımla) -> engellenir
+  r = await client('10.0.0.5')('POST', '/api/register', reg('ayşe.y'));
+  assert.equal(r.status, 409); assert.equal(r.body.field, 'username');
+
+  // Geçersiz kullanıcı adları
+  for (const bad of ['', 'ab', 'boşluk var', 'x'.repeat(21), 'a<b>c']) {
+    r = await client('10.0.0.9')('POST', '/api/register', reg(bad));
+    assert.equal(r.status, 400, bad);
+  }
 });
 
 test('günün sorusu, puanlama ve sıralama', async () => {
@@ -124,8 +131,9 @@ test('günün sorusu, puanlama ve sıralama', async () => {
   assert.equal(a2.body.result.points, 0);
 
   const b = (await ayse('GET', '/api/leaderboard?period=day')).body;
-  assert.equal(b.rows[0].name, 'A** Y*****'); // Ali maskeli
-  assert.equal(b.rows[1].name, 'Ayşe Yılmaz'); // kendisi açık
+  assert.equal(b.rows[0].name, 'ali_42'); // kullanıcı adları maskesiz
+  assert.equal(b.rows[1].name, 'Ayşe.Y');
+  assert.equal(b.rows[1].isMe, true);
   assert.equal(b.me.rank, 2);
 
   // Ertesi gün farklı soru; haftalık toplam
@@ -137,6 +145,31 @@ test('günün sorusu, puanlama ve sıralama', async () => {
   const prevDay = (await ali('GET', '/api/leaderboard?period=day&offset=1')).body;
   assert.equal(prevDay.total, 2);
   for (const p of ['month', 'year', 'all']) assert.equal((await ali('GET', `/api/leaderboard?period=${p}`)).body.me.rank, 1);
+});
+
+test('eski (ad-soyad) kullanıcı kullanıcı adı seçer', async () => {
+  // Eski sürümden kalan kullanıcı: username boş
+  const { id } = await db.get(`INSERT INTO users (first_name, last_name, name_key, reg_ip, reg_platform, created_at)
+                               VALUES ('Can', 'Öztürk', 'can öztürk', '10.0.0.7', 'p', 0) RETURNING id`);
+  const crypto = await import('node:crypto');
+  const token = 'eski-oturum';
+  await db.run('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)',
+    [crypto.createHash('sha256').update(token).digest('hex'), id, now + 86400_000]);
+  const res = (path, body) => fetch(base + path, { method: body ? 'POST' : 'GET', headers: { Cookie: 'sid=' + token, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) }).then(async (r) => ({ status: r.status, body: await r.json() }));
+
+  assert.equal((await res('/api/me')).body.user.username, null);
+  // Seçene kadar sıralamada maskeli
+  await db.run(`INSERT INTO attempts (user_id, day, question_id, started_at, answered_at, choice, is_correct, elapsed_ms, points)
+                SELECT ?, '2026-12-01', id, 0, 1, 0, 0, 1, 0 FROM questions LIMIT 1`, [id]);
+  const masked = (await clients.ali('GET', '/api/leaderboard?period=all')).body.rows.find((r) => r.name.startsWith('C'));
+  assert.equal(masked.name, 'C** Ö*****');
+
+  assert.equal((await res('/api/username', { username: 'ALI_42' })).status, 409, 'alınmış ad');
+  assert.equal((await res('/api/username', { username: 'can.oz' })).status, 200);
+  assert.equal((await res('/api/me')).body.user.username, 'can.oz');
+  assert.equal((await res('/api/username', { username: 'baska' })).status, 409, 'bir kez seçilir');
+  const names = (await clients.ali('GET', '/api/leaderboard?period=all')).body.rows.map((r) => r.name);
+  assert.ok(names.includes('can.oz'));
 });
 
 test('giriş yapmadan soru görülemez', async () => {

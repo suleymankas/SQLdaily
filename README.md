@@ -4,16 +4,16 @@ Her gün bir MS SQL Server / T-SQL genel kültür sorusu soran, çoktan seçmeli
 
 ## Özellikler
 
-- **Kayıt:** yalnızca ad ve soyad. E-posta, şifre ve giriş ekranı yoktur.
+- **Kayıt:** yalnızca kullanıcı adı (3-20 karakter; harf, rakam, `.`, `_`, `-`). Her kullanıcı adı tektir; büyük/küçük harf ve ı/i farkı yok sayılır. E-posta, şifre ve giriş ekranı yoktur.
   - Aynı IP adresi + aynı platformdan (işletim sistemi + tarayıcı, ör. `Windows · Chrome`) ikinci yarışmacı kaydolamaz (`BLOCK_DUPLICATE_DEVICE=0` ile kapatılabilir). Tarayıcı sürümü hesaba katılmaz, böylece güncellemeler cihazı "yeni" yapmaz.
   - Oturum 400 günlük bir çerezde tutulur ve her ziyarette yenilenir. Tarayıcı verileri silinmedikçe kayıt ekranı tekrar görünmez.
-  - Çerezini silen kullanıcı aynı cihazdan **aynı ad-soyadla** tekrar girerse kendi hesabına (puanlarıyla) geri döner.
+  - Çerezini silen kullanıcı aynı cihazdan **aynı kullanıcı adıyla** tekrar girerse kendi hesabına (puanlarıyla) geri döner.
 - **Günün sorusu:** her gün (Europe/Istanbul saatiyle 00:00'da) herkese aynı soru gelir. Soru bankası bitene kadar sorular tekrar etmez.
 - **Süre ölçümü sunucuda yapılır:** "Soruyu göster" düğmesine basıldığı an kaydedilir, cevap anına kadar geçen süre hesaplanır. Sayfayı yenilemek süreyi sıfırlamaz. Her gün tek cevap hakkı vardır.
 - **Puan:** doğru cevap 100 puan + hız bonusu (ilk 5 dakika içinde 100'den 0'a doğrusal azalır). Yanlış cevap 0 puan.
 - **Sıralama:** günlük, haftalık (Pazartesi–Pazar), aylık, yıllık ve tüm zamanlar. Geçmiş dönemlere ‹ › ile bakılabilir.
   Eşitlikte: doğru sayısı, sonra toplam süre, sonra ilk cevap zamanı.
-- **Gizlilik:** diğer yarışmacıların adları maskelenir (`M***** D****`); kullanıcı kendi adını ve sırasını açık görür.
+- **Sıralama adları:** herkes kullanıcı adıyla, maskesiz görünür. Eski sürümde ad-soyadla kaydolan kullanıcılardan ilk girişte bir kez kullanıcı adı seçmeleri istenir; seçene kadar sıralamada maskeli (`M***** D****`) görünürler.
 - **Yönetim sayfası (`/admin`):** soru ekleme, ileri bir güne soru planlama, soru bankasını ve kullanıldığı günleri görme.
 - 93 soruluk Türkçe başlangıç soru bankası (`src/questions.js`).
 

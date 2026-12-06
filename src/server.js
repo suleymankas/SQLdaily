@@ -77,7 +77,6 @@ export function clientIp(req) {
 
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
-const normName = (s) => String(s || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('tr-TR');
 
 // User-Agent'tan "işletim sistemi · tarayıcı" çıkarır. Tarayıcı sürümü bilerek alınmaz,
 // yoksa her tarayıcı güncellemesinde aynı cihaz "yeni platform" sayılırdı.
@@ -101,7 +100,12 @@ export function platformOf(ua) {
   return `${os} · ${browser}`;
 }
 
-// "Süleyman Kaş" -> "S******* K**"
+// Kullanıcı adı: 3-20 karakter; harf (Türkçe dahil), rakam, nokta, alt çizgi, tire
+export const USERNAME_RE = /^[\p{L}\p{N}._-]{3,20}$/u;
+// Karşılaştırma anahtarı: büyük/küçük harf ve ı/i farkı yok sayılır (ALI = Ali = ali, İpek = ipek)
+export const usernameKey = (u) => String(u).toLocaleLowerCase('tr-TR').replace(/ı/g, 'i');
+
+// Eski (ad-soyad) kayıtlar için, kullanıcı adı seçene kadar: "Süleyman Kaş" -> "S******* K**"
 export function maskName(first, last) {
   const m = (w) => { const a = [...w]; return a[0].toLocaleUpperCase('tr-TR') + '*'.repeat(Math.min(Math.max(a.length - 1, 2), 6)); };
   return `${first} ${last}`.trim().split(/\s+/).map(m).join(' ');
@@ -123,12 +127,14 @@ export function createApp(db, clock = () => Date.now()) {
   const today = () => dayKey(clock(), config.timeZone);
 
   const S = {
-    usersOnDevice: 'SELECT id, name_key FROM users WHERE reg_ip = ? AND reg_platform = ? ORDER BY id',
-    insertUser: `INSERT INTO users (first_name, last_name, name_key, reg_ip, reg_platform, created_at)
-                 VALUES (?, ?, ?, ?, ?, ?) RETURNING id`,
+    usersOnDevice: 'SELECT id, username, username_key FROM users WHERE reg_ip = ? AND reg_platform = ? ORDER BY id',
+    userByKey: 'SELECT id FROM users WHERE username_key = ?',
+    insertUser: `INSERT INTO users (first_name, last_name, name_key, username, username_key, reg_ip, reg_platform, created_at)
+                 VALUES ('', '', ?, ?, ?, ?, ?, ?) RETURNING id`,
+    setUsername: 'UPDATE users SET username = ?, username_key = ? WHERE id = ? AND username IS NULL',
     touchSession: 'UPDATE sessions SET expires_at = ? WHERE token_hash = ?',
     insertSession: 'INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)',
-    sessionUser: `SELECT u.id, u.first_name, u.last_name FROM sessions s JOIN users u ON u.id = s.user_id
+    sessionUser: `SELECT u.id, u.username FROM sessions s JOIN users u ON u.id = s.user_id
                   WHERE s.token_hash = ? AND s.expires_at > ?`,
     deleteSession: 'DELETE FROM sessions WHERE token_hash = ?',
     purgeSessions: 'DELETE FROM sessions WHERE expires_at < ?',
@@ -145,7 +151,7 @@ export function createApp(db, clock = () => Date.now()) {
     answerAttempt: `UPDATE attempts SET answered_at = ?, choice = ?, is_correct = ?, elapsed_ms = ?, points = ?
                     WHERE user_id = ? AND day = ? AND answered_at IS NULL`,
     board: `
-      SELECT u.id, u.first_name, u.last_name,
+      SELECT u.id, u.username, u.first_name, u.last_name,
              SUM(a.points) AS points,
              SUM(a.is_correct) AS correct,
              COUNT(*) AS answered,
@@ -153,7 +159,7 @@ export function createApp(db, clock = () => Date.now()) {
              MIN(a.answered_at) AS first_at
       FROM attempts a JOIN users u ON u.id = a.user_id
       WHERE a.day BETWEEN ? AND ? AND a.answered_at IS NOT NULL
-      GROUP BY u.id, u.first_name, u.last_name
+      GROUP BY u.id, u.username, u.first_name, u.last_name
       ORDER BY points DESC, correct DESC, correct_ms ASC, first_at ASC`,
   };
   // Postgres SUM/COUNT sonuçlarını sayıya çevir
@@ -212,7 +218,7 @@ export function createApp(db, clock = () => Date.now()) {
       const isMe = me && r.id === me.id;
       const item = {
         rank: i + 1,
-        name: isMe ? `${r.first_name} ${r.last_name}` : maskName(r.first_name, r.last_name),
+        name: r.username || (isMe ? `${r.first_name} ${r.last_name}` : maskName(r.first_name, r.last_name)),
         points: r.points,
         correct: r.correct,
         answered: r.answered,
@@ -225,6 +231,15 @@ export function createApp(db, clock = () => Date.now()) {
     return { period, offset, ...range, total: list.length, rows: list.slice(0, 100), me: mine };
   }
 
+  const TAKEN = () => new HttpError(409, 'Bu kullanıcı adı alınmış.', 'username');
+  function readUsername(b) {
+    const username = String(b.username || '').trim();
+    if (!USERNAME_RE.test(username)) {
+      throw new HttpError(400, 'Kullanıcı adı 3-20 karakter olmalı; harf, rakam, nokta, alt çizgi veya tire kullanılabilir.', 'username');
+    }
+    return username;
+  }
+
   // Benzersizlik ihlali (SQLite ve Postgres)
   const uniqueViolation = (e) => e && (e.code === '23505' || /UNIQUE constraint failed/.test(String(e.message)));
 
@@ -234,27 +249,39 @@ export function createApp(db, clock = () => Date.now()) {
       const ip = clientIp(req);
       rateLimit('reg:' + ip, 10, 15 * 60_000);
       const b = await readJson(req);
-      const firstName = String(b.firstName || '').trim().replace(/\s+/g, ' ');
-      const lastName = String(b.lastName || '').trim().replace(/\s+/g, ' ');
-      if (firstName.length < 2 || firstName.length > 50) throw new HttpError(400, 'Adınızı girin.', 'firstName');
-      if (lastName.length < 2 || lastName.length > 50) throw new HttpError(400, 'Soyadınızı girin.', 'lastName');
+      const username = readUsername(b);
+      const key = usernameKey(username);
 
       const platform = platformOf(req.headers['user-agent']);
-      const nameKey = `${normName(firstName)} ${normName(lastName)}`;
       const onDevice = await db.all(S.usersOnDevice, [ip, platform]);
 
-      // Çerezini silen kullanıcı aynı cihazdan aynı adla gelirse kendi hesabına geri döner
-      const same = onDevice.find((u) => u.name_key === nameKey);
+      // Çerezini silen kullanıcı aynı cihazdan aynı kullanıcı adıyla gelirse kendi hesabına döner
+      const same = onDevice.find((u) => u.username_key === key);
       if (same) {
-        const u = await db.get('SELECT first_name, last_name FROM users WHERE id = ?', [same.id]);
-        return [200, { ok: true, returning: true, user: { firstName: u.first_name, lastName: u.last_name } },
+        return [200, { ok: true, returning: true, user: { username: same.username } },
           { 'Set-Cookie': await sessionCookie(same.id) }];
       }
+      if (await db.get(S.userByKey, [key])) throw TAKEN();
       if (config.blockDuplicateDevice && onDevice.length) {
         throw new HttpError(409, 'Bu cihazdan (aynı IP adresi ve tarayıcı) zaten başka bir yarışmacı kayıtlı.');
       }
-      const row = await db.get(S.insertUser, [firstName, lastName, nameKey, ip, platform, clock()]);
-      return [201, { ok: true, user: { firstName, lastName } }, { 'Set-Cookie': await sessionCookie(row.id) }];
+      let row;
+      try { row = await db.get(S.insertUser, [key, username, key, ip, platform, clock()]); }
+      catch (e) { if (uniqueViolation(e)) throw TAKEN(); throw e; }
+      return [201, { ok: true, user: { username } }, { 'Set-Cookie': await sessionCookie(row.id) }];
+    },
+
+    // Eski (ad-soyad ile kayıtlı) kullanıcı bir kez kullanıcı adı seçer
+    'POST /api/username': async (req) => {
+      const u = await requireUser(req);
+      if (u.username) throw new HttpError(409, 'Kullanıcı adın zaten var.');
+      rateLimit('uname:' + u.id, 20, 15 * 60_000);
+      const username = readUsername(await readJson(req));
+      const key = usernameKey(username);
+      if (await db.get(S.userByKey, [key])) throw TAKEN();
+      try { await db.run(S.setUsername, [username, key, u.id]); }
+      catch (e) { if (uniqueViolation(e)) throw TAKEN(); throw e; }
+      return [200, { ok: true, user: { username } }];
     },
 
     'GET /api/me': async (req) => {
@@ -264,7 +291,7 @@ export function createApp(db, clock = () => Date.now()) {
       const token = parseCookies(req).sid;
       const maxAge = config.sessionDays * 86400;
       await db.run(S.touchSession, [clock() + maxAge * 1000, sha256(token)]);
-      return [200, { user: { firstName: u.first_name, lastName: u.last_name } }, { 'Set-Cookie': cookieFor(token, maxAge) }];
+      return [200, { user: { username: u.username } }, { 'Set-Cookie': cookieFor(token, maxAge) }];
     },
 
     'GET /api/today': async (req) => {
