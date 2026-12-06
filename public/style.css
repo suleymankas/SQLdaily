@@ -61,11 +61,15 @@ svg { flex: none; }
 :root[data-theme="dark"] .t-invite { --c: #c084fc; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .t-invite { --c: #c084fc; } }
 
-/* Sayfalar yan yana; sağa-sola kaydırınca yerine oturur */
-.pager { display: flex; align-items: flex-start; gap: 16px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; transition: height .25s ease; }
-.pager::-webkit-scrollbar { display: none; }
-.pager > .view { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; }
-@media (prefers-reduced-motion: reduce) { .pager { transition: none; } }
+/* Sayfalar yan yana; parmakla sürüklenir, her kaydırmada bir sayfa geçilir (app.js) */
+body { touch-action: pan-y pinch-zoom; }
+.pager { overflow: hidden; transition: height .3s ease; margin-inline: -16px; padding-inline: 16px; }
+.track { --x: 0px; display: flex; align-items: flex-start; gap: 24px; transform: translate3d(var(--x), 0, 0); will-change: transform; }
+.track > .view { flex: 0 0 100%; min-width: 0; }
+.anim .track, .nav.anim .nav-ind { transition: transform .38s cubic-bezier(.22, .8, .24, 1); }
+.nav.anim .nav-ind { transition: transform .38s cubic-bezier(.22, .8, .24, 1), border-color .2s, background-color .2s; }
+.code { touch-action: pan-x pan-y; }
+@media (prefers-reduced-motion: reduce) { .pager, .anim .track, .nav.anim .nav-ind { transition: none; } }
 
 /* Kayıt */
 .form { display: grid; gap: 12px; }
@@ -144,6 +148,7 @@ input.invalid { border-color: var(--bad); }
   .wrap { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
   main { gap: 14px; }
   main.wrap { padding-top: 16px; }
+  .pager { margin-inline: -12px; padding-inline: 12px; }
   .card { padding: 16px; border-radius: 16px; }
   .nav-tile svg { width: 26px; height: 26px; }
   .brand { font-size: 18px; }

@@ -43,51 +43,101 @@
   }
 
   // ---------- ana sekmeler: kaydırmalı sayfalar ----------
+  // Sayfanın herhangi bir yerinde sağa/sola sürükleme algılanır; her harekette en fazla bir sayfa geçilir.
   const VIEWS = { quiz: 'soru', board: 'siralama', invite: 'davet' };
   const ORDER = Object.keys(VIEWS);
-  const pager = $('pager'), nav = $('nav');
+  const pager = $('pager'), track = $('track'), nav = $('nav');
   const panels = ORDER.map((k) => $('view-' + k));
   const tabs = ORDER.map((k) => document.querySelector(`[data-view="${k}"]`));
-  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  let current = -1;
-  let target = null; // düğmeyle başlatılan kaydırmanın hedefi; varınca serbest kalır
+  let current = 0;
 
-  const step = () => pager.clientWidth + parseFloat(getComputedStyle(pager).columnGap || 0);
-  const fitHeight = () => { if (current >= 0) pager.style.height = panels[current].offsetHeight + 'px'; };
+  const step = () => panels[0].offsetWidth + parseFloat(getComputedStyle(track).columnGap || 0);
+  const fitHeight = () => { pager.style.height = panels[current].offsetHeight + 'px'; };
 
-  function setActive(i) {
-    if (i === current) return;
-    current = i;
-    tabs.forEach((t, j) => { t.classList.toggle('active', j === i); t.setAttribute('aria-selected', j === i); });
-    panels.forEach((p, j) => { p.inert = j !== i; });
-    nav.style.setProperty('--ic', getComputedStyle(tabs[i]).getPropertyValue('--c'));
-    history.replaceState(null, '', i === 0 ? location.pathname : '#' + VIEWS[ORDER[i]]);
+  // offset: sürüklenen piksel (sağa +)
+  function render(offset = 0, animate = true) {
+    pager.classList.toggle('anim', animate);
+    nav.classList.toggle('anim', animate);
+    track.style.setProperty('--x', `${-current * step() + offset}px`);
+    nav.style.setProperty('--p', current - offset / step());
+  }
+
+  function goTo(v, animate = true) {
+    const i = typeof v === 'number' ? v : Math.max(0, ORDER.indexOf(v));
+    const changed = i !== current;
+    current = Math.min(ORDER.length - 1, Math.max(0, i));
+    tabs.forEach((t, j) => { t.classList.toggle('active', j === current); t.setAttribute('aria-selected', j === current); });
+    panels.forEach((p, j) => { p.inert = j !== current; });
+    nav.style.setProperty('--ic', getComputedStyle(tabs[current]).getPropertyValue('--c'));
+    history.replaceState(null, '', current === 0 ? location.pathname : '#' + VIEWS[ORDER[current]]);
+    render(0, animate);
     fitHeight();
-    if (ORDER[i] === 'board') loadBoard();
+    if (changed && ORDER[current] === 'board') loadBoard();
   }
 
-  function goTo(v, smooth = true) {
-    const i = Math.max(0, ORDER.indexOf(v));
-    const smoothOk = smooth && !reduceMotion.matches && Math.round(pager.scrollLeft / step()) !== i;
-    target = smoothOk ? i : null;
-    pager.scrollTo({ left: i * step(), behavior: smoothOk ? 'smooth' : 'instant' });
-    setActive(i);
-  }
+  // Yatay kaydırılabilen bir öğe (ör. uzun SQL kodu) içinde başlayan hareketi ona bırak
+  const scrollsX = (el) => {
+    for (; el && el !== document.body; el = el.parentElement) {
+      if (el.scrollWidth > el.clientWidth + 1 && /(auto|scroll)/.test(getComputedStyle(el).overflowX)) return true;
+    }
+    return false;
+  };
 
-  // Kaydırırken vurgu parmağı takip eder; yarıyı geçince sekme değişir
-  pager.addEventListener('scroll', () => {
-    const p = pager.scrollLeft / step();
-    nav.style.setProperty('--p', p);
-    if (target !== null) { if (Math.abs(p - target) < 0.02) target = null; else return; }
-    setActive(Math.min(ORDER.length - 1, Math.max(0, Math.round(p))));
+  let drag = null;
+  document.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1 || scrollsX(e.target)) { drag = null; return; }
+    const t = e.touches[0];
+    drag = { x: t.clientX, y: t.clientY, t: performance.now(), dx: 0, axis: null };
   }, { passive: true });
-  pager.addEventListener('scrollend', () => { target = null; });
-  pager.addEventListener('touchstart', () => { target = null; }, { passive: true });
 
-  // Sayfa içeriği değişince (soru açıldı, sonuç geldi...) yükseklik uyar
-  new ResizeObserver(fitHeight).observe(panels[0]);
-  panels.slice(1).forEach((p) => new ResizeObserver(fitHeight).observe(p));
-  window.addEventListener('resize', () => { pager.scrollLeft = current * step(); fitHeight(); });
+  document.addEventListener('touchmove', (e) => {
+    if (!drag) return;
+    const t = e.touches[0];
+    const dx = t.clientX - drag.x, dy = t.clientY - drag.y;
+    if (!drag.axis) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      drag.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'; // önce hangi yöne gidildiyse ona kilitlen
+    }
+    if (drag.axis !== 'x') return;
+    // İlk/son sayfada kenara doğru çekince yay gibi direnç
+    const atEdge = (dx > 0 && current === 0) || (dx < 0 && current === ORDER.length - 1);
+    drag.dx = atEdge ? dx * 0.3 : Math.max(-step(), Math.min(step(), dx));
+    drag.v = dx / Math.max(1, performance.now() - drag.t);
+    render(drag.dx, false);
+  }, { passive: true });
+
+  const endDrag = () => {
+    if (!drag || drag.axis !== 'x') { drag = null; return; }
+    const { dx, v } = drag;
+    drag = null;
+    // Yeterince uzun ya da hızlı kaydırıldıysa yalnızca bir sayfa ilerle
+    const dir = Math.abs(dx) > step() * 0.22 || Math.abs(v) > 0.45 ? -Math.sign(dx) : 0;
+    goTo(current + dir);
+  };
+  document.addEventListener('touchend', endDrag);
+  document.addEventListener('touchcancel', endDrag);
+
+  // Dokunmatik yüzey (trackpad) ile yatay kaydırma: her harekette bir sayfa
+  let wheelLock = 0, wheelSum = 0;
+  window.addEventListener('wheel', (e) => {
+    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) || scrollsX(e.target)) return;
+    e.preventDefault();
+    const now = performance.now();
+    if (now < wheelLock) return;
+    wheelSum += e.deltaX;
+    if (Math.abs(wheelSum) > 40) { goTo(current + Math.sign(wheelSum)); wheelSum = 0; wheelLock = now + 600; }
+  }, { passive: false });
+
+  // Klavye: sol/sağ ok (yazı alanında değilken)
+  document.addEventListener('keydown', (e) => {
+    if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) return;
+    if (e.key === 'ArrowRight') goTo(current + 1);
+    else if (e.key === 'ArrowLeft') goTo(current - 1);
+  });
+
+  // İçerik değişince (soru açıldı, sonuç geldi...) yükseklik uyar; ekran dönünce konum düzelir
+  panels.forEach((p) => new ResizeObserver(fitHeight).observe(p));
+  window.addEventListener('resize', () => { render(0, false); fitHeight(); });
 
   const viewFromHash = () => ORDER.find((k) => '#' + VIEWS[k] === location.hash) || 'quiz';
   const showView = (v) => goTo(v, false);
