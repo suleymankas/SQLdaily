@@ -31,7 +31,8 @@
 
   <main class="wrap">
     <!-- Ana sekmeler -->
-    <nav class="nav" role="tablist" aria-label="Bölümler">
+    <nav class="nav" id="nav" role="tablist" aria-label="Bölümler">
+      <span class="nav-ind" aria-hidden="true"></span>
       <button class="nav-tile t-quiz active" data-view="quiz" role="tab" aria-selected="true">
         <span class="tile"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/></svg></span>
         <span class="nav-label">Soru</span>
@@ -46,6 +47,7 @@
       </button>
     </nav>
 
+    <div class="pager" id="pager">
     <!-- Soru -->
     <section id="view-quiz" class="card view" role="tabpanel">
       <!-- Kayıt -->
@@ -81,7 +83,7 @@
     </section>
 
     <!-- Sıralama -->
-    <section id="view-board" class="card view" role="tabpanel" hidden>
+    <section id="view-board" class="card view" role="tabpanel">
       <div class="seg" id="periodTabs" role="tablist" aria-label="Dönem">
         <button class="seg-btn active" data-period="day">Gün</button>
         <button class="seg-btn" data-period="week">Hafta</button>
@@ -103,7 +105,7 @@
     </section>
 
     <!-- Davet -->
-    <section id="view-invite" class="card view invite" role="tabpanel" hidden>
+    <section id="view-invite" class="card view invite" role="tabpanel">
       <h2>Arkadaşlarınla yarış</h2>
       <div class="share-icons">
         <button id="shareBtn" class="share-ic ic-share" type="button" aria-label="Paylaş" title="Paylaş"><svg viewBox="0 0 24 24" aria-hidden="true" class="stroke"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg></button>
@@ -113,6 +115,7 @@
         <button id="copyLinkBtn" class="share-ic ic-link" type="button" aria-label="Bağlantıyı kopyala" title="Bağlantıyı kopyala"><svg viewBox="0 0 24 24" aria-hidden="true" class="stroke"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg></button>
       </div>
     </section>
+    </div>
   </main>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>

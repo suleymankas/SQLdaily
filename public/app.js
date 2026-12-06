@@ -42,25 +42,57 @@
     loadBoard();
   }
 
-  // ---------- ana sekmeler ----------
+  // ---------- ana sekmeler: kaydırmalı sayfalar ----------
   const VIEWS = { quiz: 'soru', board: 'siralama', invite: 'davet' };
-  function showView(v) {
-    if (!VIEWS[v]) v = 'quiz';
-    document.querySelectorAll('[data-view]').forEach((b) => {
-      const on = b.dataset.view === v;
-      b.classList.toggle('active', on);
-      b.setAttribute('aria-selected', on);
-    });
-    for (const k of Object.keys(VIEWS)) $('view-' + k).hidden = k !== v;
-    if (v === 'board') loadBoard();
+  const ORDER = Object.keys(VIEWS);
+  const pager = $('pager'), nav = $('nav');
+  const panels = ORDER.map((k) => $('view-' + k));
+  const tabs = ORDER.map((k) => document.querySelector(`[data-view="${k}"]`));
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  let current = -1;
+  let target = null; // düğmeyle başlatılan kaydırmanın hedefi; varınca serbest kalır
+
+  const step = () => pager.clientWidth + parseFloat(getComputedStyle(pager).columnGap || 0);
+  const fitHeight = () => { if (current >= 0) pager.style.height = panels[current].offsetHeight + 'px'; };
+
+  function setActive(i) {
+    if (i === current) return;
+    current = i;
+    tabs.forEach((t, j) => { t.classList.toggle('active', j === i); t.setAttribute('aria-selected', j === i); });
+    panels.forEach((p, j) => { p.inert = j !== i; });
+    nav.style.setProperty('--ic', getComputedStyle(tabs[i]).getPropertyValue('--c'));
+    history.replaceState(null, '', i === 0 ? location.pathname : '#' + VIEWS[ORDER[i]]);
+    fitHeight();
+    if (ORDER[i] === 'board') loadBoard();
   }
-  const viewFromHash = () => Object.keys(VIEWS).find((k) => '#' + VIEWS[k] === location.hash) || 'quiz';
-  document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => {
-    const v = b.dataset.view;
-    history.replaceState(null, '', v === 'quiz' ? location.pathname : '#' + VIEWS[v]);
-    showView(v);
-  }));
-  window.addEventListener('hashchange', () => showView(viewFromHash()));
+
+  function goTo(v, smooth = true) {
+    const i = Math.max(0, ORDER.indexOf(v));
+    const smoothOk = smooth && !reduceMotion.matches && Math.round(pager.scrollLeft / step()) !== i;
+    target = smoothOk ? i : null;
+    pager.scrollTo({ left: i * step(), behavior: smoothOk ? 'smooth' : 'instant' });
+    setActive(i);
+  }
+
+  // Kaydırırken vurgu parmağı takip eder; yarıyı geçince sekme değişir
+  pager.addEventListener('scroll', () => {
+    const p = pager.scrollLeft / step();
+    nav.style.setProperty('--p', p);
+    if (target !== null) { if (Math.abs(p - target) < 0.02) target = null; else return; }
+    setActive(Math.min(ORDER.length - 1, Math.max(0, Math.round(p))));
+  }, { passive: true });
+  pager.addEventListener('scrollend', () => { target = null; });
+  pager.addEventListener('touchstart', () => { target = null; }, { passive: true });
+
+  // Sayfa içeriği değişince (soru açıldı, sonuç geldi...) yükseklik uyar
+  new ResizeObserver(fitHeight).observe(panels[0]);
+  panels.slice(1).forEach((p) => new ResizeObserver(fitHeight).observe(p));
+  window.addEventListener('resize', () => { pager.scrollLeft = current * step(); fitHeight(); });
+
+  const viewFromHash = () => ORDER.find((k) => '#' + VIEWS[k] === location.hash) || 'quiz';
+  const showView = (v) => goTo(v, false);
+  tabs.forEach((t) => t.addEventListener('click', () => goTo(t.dataset.view)));
+  window.addEventListener('hashchange', () => goTo(viewFromHash()));
 
   $('registerForm').addEventListener('submit', async (ev) => {
     ev.preventDefault();
