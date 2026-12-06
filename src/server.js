@@ -387,16 +387,16 @@ export function createApp(db, clock = () => Date.now()) {
   }
 
   // ---------- statik dosyalar ----------
-  const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
-  function serveStatic(res, pathname) {
+  const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
+  function serveStatic(req, res, pathname) {
     if (pathname === '/') pathname = '/index.html';
     if (pathname === '/admin') pathname = '/admin.html';
     const file = path.normalize(path.join(PUBLIC_DIR, pathname));
     if (!file.startsWith(PUBLIC_DIR + path.sep)) return false;
     let data;
     try { data = fs.readFileSync(file); } catch { return false; }
-    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache', ...SEC_HEADERS });
-    res.end(data);
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Content-Length': data.length, 'Cache-Control': 'no-cache', ...SEC_HEADERS });
+    res.end(req.method === 'HEAD' ? undefined : data);
     return true;
   }
 
@@ -409,8 +409,9 @@ export function createApp(db, clock = () => Date.now()) {
         return sendJson(res, status, body, headers);
       }
       if (url.pathname.startsWith('/api/')) throw new HttpError(404, 'Bulunamadı.');
-      if (req.method === 'GET' && serveStatic(res, url.pathname)) return;
-      if (req.method === 'GET' && serveStatic(res, '/index.html')) return;
+      const isRead = req.method === 'GET' || req.method === 'HEAD';
+      if (isRead && serveStatic(req, res, url.pathname)) return;
+      if (isRead && serveStatic(req, res, '/index.html')) return;
       throw new HttpError(404, 'Bulunamadı.');
     } catch (e) {
       if (e instanceof HttpError) return sendJson(res, e.status, { error: e.message, field: e.field });
