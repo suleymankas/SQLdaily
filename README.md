@@ -28,6 +28,7 @@ Node.js 22.13 veya üzeri gerekir.
 npm install
 npm start            # http://localhost:3000
 npm test             # testler (SQLite)
+npm run test:coverage   # testler + kapsam raporu (satır/dal %80 altındaysa başarısız)
 TEST_DATABASE_URL=postgres://... npm test   # testler (PostgreSQL; tabloları siler!)
 ```
 
