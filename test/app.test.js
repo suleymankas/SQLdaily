@@ -191,6 +191,88 @@ test('cevap seçimi yalnızca tam sayı olabilir', async () => {
   assert.equal((await u('GET', '/api/today')).body.status, 'in_progress', 'geçersiz denemeler cevap hakkını yemez');
 });
 
+test('yönetim API', async () => {
+  const admin = async (method, path, body, token = 'test-admin-anahtari') => {
+    const r = await fetch(base + path, { method, headers: { 'X-Admin-Token': token, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+    return { status: r.status, body: await r.json() };
+  };
+  const old = config.adminToken;
+  try {
+    config.adminToken = '';
+    assert.equal((await admin('GET', '/api/admin/questions')).status, 403, 'anahtar tanımsızsa yönetim kapalı');
+    config.adminToken = 'test-admin-anahtari';
+    assert.equal((await admin('GET', '/api/admin/questions', null, 'yanlis')).status, 403);
+    assert.equal((await admin('GET', '/api/admin/questions', null, 'test-admin-anahtarX')).status, 403, 'aynı uzunlukta yanlış anahtar');
+
+    const list = await admin('GET', '/api/admin/questions');
+    assert.equal(list.status, 200);
+    assert.ok(Array.isArray(list.body.questions[0].options));
+
+    const q = { text: 'Test sorusu: SELECT 1 ne döndürür?', options: ['1', '0'], correct: 0, explanation: 'Sabit' };
+    const add = await admin('POST', '/api/admin/questions', q);
+    assert.equal(add.status, 201);
+    assert.equal((await admin('POST', '/api/admin/questions', q)).status, 409, 'aynı soru iki kez eklenmez');
+    assert.equal((await admin('POST', '/api/admin/questions', { ...q, text: 'kısa' })).status, 400);
+    assert.equal((await admin('POST', '/api/admin/questions', { ...q, text: q.text + '?', options: ['tek'] })).status, 400);
+    assert.equal((await admin('POST', '/api/admin/questions', { ...q, text: q.text + '?', correct: 5 })).status, 400);
+
+    const sched = (day, questionId = add.body.id) => admin('POST', '/api/admin/schedule', { day, questionId });
+    assert.equal((await sched('2099-01-15')).status, 200);
+    assert.equal((await db.get('SELECT question_id FROM daily_questions WHERE day = ?', ['2099-01-15'])).question_id, add.body.id);
+    assert.equal((await sched('2020-01-01')).status, 400, 'geçmiş gün');
+    assert.equal((await sched('15.01.2099')).status, 400, 'biçim');
+    assert.equal((await sched('2099-02-30')).status, 400, 'takvimde olmayan gün');
+    assert.equal((await sched('2099-13-01')).status, 400, 'olmayan ay');
+    assert.equal((await sched('2099-01-16', 999999)).status, 404);
+  } finally {
+    config.adminToken = old;
+  }
+});
+
+test('istek hataları ve statik dosyalar', async () => {
+  const post = (path, body, type = 'application/json') =>
+    fetch(base + path, { method: 'POST', headers: { 'Content-Type': type }, body });
+  assert.equal((await post('/api/register', 'username=x', 'application/x-www-form-urlencoded')).status, 415);
+  assert.equal((await post('/api/register', '{bozuk')).status, 400);
+  assert.equal((await post('/api/register', JSON.stringify({ username: 'x'.repeat(20_000) }))).status, 413);
+  assert.equal((await fetch(base + '/api/yok')).status, 404);
+  assert.equal((await fetch(base + '/api/leaderboard?period=decade')).status, 400);
+
+  const home = await fetch(base + '/');
+  assert.equal(home.status, 200);
+  assert.match(home.headers.get('content-type'), /text\/html/);
+  assert.equal(home.headers.get('x-frame-options'), 'DENY');
+  assert.match(await (await fetch(base + '/style.css')).text(), /\S/);
+  assert.equal((await fetch(base + '/admin')).status, 200);
+  assert.equal((await fetch(base + '/bilinmeyen/sayfa')).status, 200, 'SPA: bilinmeyen yol ana sayfaya düşer');
+  assert.equal((await fetch(base + '/style.css', { method: 'DELETE' })).status, 404);
+  // Dizin dışına çıkma girişimi public/ dışından dosya vermemeli
+  const trav = await fetch(base + '/..%2fpackage.json');
+  assert.doesNotMatch(await trav.text(), /"dependencies"/);
+});
+
+test('soru bankası bitince en uzun süredir sorulmayan soru gelir', async () => {
+  const d = await openDb({ file: ':memory:' });
+  try {
+    const qs = await d.all('SELECT id FROM questions ORDER BY id');
+    // İlk soru hariç hepsi kullanılmış; ilk soru da en eski günde kullanılmış olsun
+    await d.run('INSERT INTO daily_questions (day, question_id) VALUES (?, ?)', ['2000-01-01', qs[0].id]);
+    for (const [i, q] of qs.slice(1).entries()) {
+      await d.run('INSERT INTO daily_questions (day, question_id) VALUES (?, ?)', [`2001-01-${String((i % 28) + 1).padStart(2, '0')}-${i}`, q.id]);
+    }
+    const t = Date.parse('2026-12-03T09:00:00Z');
+    const s = http.createServer(createApp(d, () => t));
+    await new Promise((r) => s.listen(0, r));
+    try {
+      const b = `http://127.0.0.1:${s.address().port}`;
+      const reg1 = await fetch(b + '/api/register', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '10.9.9.9' }, body: JSON.stringify({ username: 'lru_test' }) });
+      const cookie = reg1.headers.get('set-cookie').split(';')[0];
+      const st = await (await fetch(b + '/api/today/start', { method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/json' }, body: '{}' })).json();
+      assert.equal(st.question.id, qs[0].id);
+    } finally { s.close(); }
+  } finally { await d.close(); }
+});
+
 test('giriş yapmadan soru görülemez', async () => {
   assert.equal((await client('9.9.9.9')('GET', '/api/today')).status, 401);
 });
