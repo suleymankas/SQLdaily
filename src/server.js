@@ -62,7 +62,9 @@ function parseCookies(req) {
   const out = {};
   for (const part of (req.headers.cookie || '').split(';')) {
     const i = part.indexOf('=');
-    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+    if (i <= 0) continue;
+    // Başka bir uygulamanın bıraktığı bozuk kodlu çerez isteği düşürmesin
+    try { out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim()); } catch { /* yok say */ }
   }
   return out;
 }
@@ -326,7 +328,8 @@ export function createApp(db, clock = () => Date.now()) {
       if (a.answered_at != null) throw new HttpError(409, 'Bugünün sorusunu zaten yanıtladınız.');
       const full = await db.get(S.question, [a.question_id]);
       const opts = JSON.parse(full.options);
-      const choice = Number(b.choice);
+      // Number() kullanılmaz: Number(null), Number('') ve Number([]) 0 olur ve 0. seçenek sayılırdı
+      const choice = b.choice;
       if (!Number.isInteger(choice) || choice < 0 || choice >= opts.length) throw new HttpError(400, 'Geçersiz seçim.');
       const correct = choice === full.correct_index ? 1 : 0;
       const elapsed = now - a.started_at;
