@@ -34,9 +34,9 @@ class HttpError extends Error {
 
 const SEC_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
-  'Referrer-Policy': 'same-origin',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
   'X-Frame-Options': 'DENY',
-  'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'",
+  'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline' https:; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; connect-src 'self' https:; frame-src https:; font-src 'self' https:; frame-ancestors 'none'", // https: kaynakları Google AdSense için
 };
 
 function sendJson(res, status, body, headers = {}) {
@@ -414,7 +414,7 @@ export function createApp(db, clock = () => Date.now()) {
   }
 
   // ---------- statik dosyalar ----------
-  const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
+  const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8' };
   function serveStatic(req, res, pathname) {
     if (pathname === '/') pathname = '/index.html';
     if (pathname === '/admin') pathname = '/admin.html';
