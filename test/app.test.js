@@ -172,6 +172,25 @@ test('eski (ad-soyad) kullanıcı kullanıcı adı seçer', async () => {
   assert.ok(names.includes('can.oz'));
 });
 
+test('bozuk çerez sunucu hatası vermez', async () => {
+  // Aynı alan adındaki başka bir uygulamanın bıraktığı, yüzde-kodlaması bozuk çerez
+  const r = await fetch(base + '/api/me', { headers: { Cookie: 'diger=%E0%A4%A; sid=x' } });
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).user, null);
+});
+
+test('cevap seçimi yalnızca tam sayı olabilir', async () => {
+  const u = client('10.0.2.1');
+  assert.equal((await u('POST', '/api/register', reg('secim_test'))).status, 201);
+  assert.equal((await u('POST', '/api/today/start', {})).status, 200);
+  // Number(null) === 0, Number('') === 0, Number([]) === 0: bunlar 0. seçenek sayılmamalı
+  for (const bad of [null, '', [], false, '1', 1.5, -1, 99]) {
+    const r = await u('POST', '/api/today/answer', { choice: bad });
+    assert.equal(r.status, 400, JSON.stringify(bad));
+  }
+  assert.equal((await u('GET', '/api/today')).body.status, 'in_progress', 'geçersiz denemeler cevap hakkını yemez');
+});
+
 test('giriş yapmadan soru görülemez', async () => {
   assert.equal((await client('9.9.9.9')('GET', '/api/today')).status, 401);
 });
