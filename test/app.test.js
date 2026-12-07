@@ -258,7 +258,8 @@ test('soru bankası bitince en uzun süredir sorulmayan soru gelir', async () =>
     // İlk soru hariç hepsi kullanılmış; ilk soru da en eski günde kullanılmış olsun
     await d.run('INSERT INTO daily_questions (day, question_id) VALUES (?, ?)', ['2000-01-01', qs[0].id]);
     for (const [i, q] of qs.slice(1).entries()) {
-      await d.run('INSERT INTO daily_questions (day, question_id) VALUES (?, ?)', [`2001-01-${String((i % 28) + 1).padStart(2, '0')}-${i}`, q.id]);
+      const day = new Date(Date.UTC(2001, 0, 1 + i)).toISOString().slice(0, 10); // 2001-01-01, 2001-01-02, ...
+      await d.run('INSERT INTO daily_questions (day, question_id) VALUES (?, ?)', [day, q.id]);
     }
     const t = Date.parse('2026-12-03T09:00:00Z');
     const s = http.createServer(createApp(d, () => t));

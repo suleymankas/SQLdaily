@@ -385,7 +385,10 @@ export function createApp(db, clock = () => Date.now()) {
       const b = await readJson(req);
       const day = String(b.day || '');
       const qid = Number(b.questionId);
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new HttpError(400, 'Gün YYYY-AA-GG biçiminde olmalı.');
+      // Biçim doğru olsa da 2099-02-30 gibi takvimde olmayan günler reddedilir
+      const parsed = new Date(day + 'T00:00:00Z');
+      const valid = /^\d{4}-\d{2}-\d{2}$/.test(day) && !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(day);
+      if (!valid) throw new HttpError(400, 'Gün YYYY-AA-GG biçiminde, geçerli bir tarih olmalı.');
       if (day <= today()) throw new HttpError(400, 'Yalnızca gelecek günler planlanabilir.');
       if (!(await db.get(S.question, [qid]))) throw new HttpError(404, 'Soru bulunamadı.');
       await db.run('INSERT INTO daily_questions (day, question_id) VALUES (?, ?) ON CONFLICT (day) DO UPDATE SET question_id = excluded.question_id', [day, qid]);
