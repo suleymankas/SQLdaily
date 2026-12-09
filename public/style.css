@@ -166,3 +166,10 @@ label { display: grid; gap: 4px; font-size: 14px; font-weight: 500; }
 textarea, select { font: inherit; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); color: var(--text); }
 .hint { font-size: 13px; color: var(--muted); margin: 0; }
 .table-wrap { overflow-x: auto; }
+
+/* Gizlilik sayfası ve alt bilgi */
+.doc { padding-top: 8px; padding-bottom: 24px; }
+.doc h1 { font-size: 24px; margin: 16px 0 4px; }
+.doc h2 { font-size: 18px; margin: 24px 0 8px; }
+.doc a, .site-foot a { color: var(--primary); }
+.site-foot { text-align: center; font-size: 13px; color: var(--muted); padding-top: 8px; padding-bottom: 24px; }
