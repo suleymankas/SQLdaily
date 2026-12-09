@@ -424,6 +424,7 @@ export function createApp(db, clock = () => Date.now()) {
   function serveStatic(req, res, pathname) {
     if (pathname === '/') pathname = '/index.html';
     if (pathname === '/admin') pathname = '/admin.html';
+    if (pathname === '/gizlilik') pathname = '/gizlilik.html';
     const file = path.normalize(path.join(PUBLIC_DIR, pathname));
     if (!file.startsWith(PUBLIC_DIR + path.sep)) return false;
     let data;
